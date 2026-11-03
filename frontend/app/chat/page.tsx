@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
+import { sendMessage } from "@/lib/api";
 import Composer from "./composer";
 import Sidebar from "./sidebar";
 
@@ -11,30 +12,24 @@ type Message = {
   text: string;
 };
 
-const sampleReplies = [
-  "Thanks for your message! I'm still being built, so this is a sample reply.",
-  "Good question. Real AI answers are coming soon.",
-  "I hear you. For now I can only send example responses.",
-];
-
 const suggestions = [
   "Explain a difficult concept simply",
   "Help me write a professional email",
   "Give me ideas for a new project",
 ];
 
-function getReply(turn: number) {
-  return sampleReplies[turn % sampleReplies.length];
-}
-
 export default function Chat() {
   const [messages, setMessages] = useState<Message[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const nextId = useRef(0);
+  const request = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+  }, [messages, busy, error]);
 
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
@@ -44,17 +39,41 @@ export default function Chat() {
     return () => window.removeEventListener("keydown", handleKey);
   }, []);
 
-  function send(text: string) {
-    const id = messages.length;
-    setMessages([
-      ...messages,
-      { id, role: "user", text },
-      { id: id + 1, role: "assistant", text: getReply(id / 2) },
-    ]);
+  function addMessage(role: Message["role"], text: string) {
+    const id = nextId.current++;
+    setMessages((current) => [...current, { id, role, text }]);
+  }
+
+  async function send(text: string) {
+    // A ref instead of `busy` state, so two quick clicks can't both get through before a re-render.
+    if (request.current) return;
+
+    const controller = new AbortController();
+    request.current = controller;
+    addMessage("user", text);
+    setError(null);
+    setBusy(true);
+
+    try {
+      addMessage("assistant", await sendMessage(text, controller.signal));
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      }
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+      }
+    }
   }
 
   function newChat() {
+    request.current?.abort();
+    request.current = null;
     setMessages([]);
+    setBusy(false);
+    setError(null);
     setMenuOpen(false);
   }
 
@@ -102,21 +121,38 @@ export default function Chat() {
                   </li>
                 ) : (
                   <li key={message.id} className="flex gap-4">
-                    <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line">
-                      <Image src="/logo-mark.png" alt="" width={349} height={344} className="h-3.5 w-auto dark:invert" />
-                    </span>
+                    <Avatar />
                     <p className="min-w-0 whitespace-pre-wrap break-words pt-0.5 leading-7">{message.text}</p>
                   </li>
                 ),
+              )}
+              {busy && (
+                <li className="flex gap-4" aria-live="polite">
+                  <Avatar />
+                  <p className="animate-pulse pt-0.5 leading-7 text-muted">Thinking…</p>
+                </li>
+              )}
+              {error && (
+                <li role="alert" className="rounded-2xl border border-line px-4 py-3 text-sm leading-6 text-muted">
+                  {error}
+                </li>
               )}
             </ul>
           )}
           <div ref={bottomRef} />
         </div>
 
-        <Composer onSend={send} />
+        <Composer onSend={send} busy={busy} />
       </main>
     </div>
+  );
+}
+
+function Avatar() {
+  return (
+    <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line">
+      <Image src="/logo-mark.png" alt="" width={349} height={344} className="h-3.5 w-auto dark:invert" />
+    </span>
   );
 }
 

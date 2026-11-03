@@ -2,11 +2,12 @@ import { useState, type FormEvent, type KeyboardEvent } from "react";
 
 type Props = {
   onSend: (text: string) => void;
+  busy: boolean;
 };
 
-export default function Composer({ onSend }: Props) {
+export default function Composer({ onSend, busy }: Props) {
   const [input, setInput] = useState("");
-  const canSend = input.trim() !== "";
+  const canSend = input.trim() !== "" && !busy;
 
   function send() {
     if (!canSend) return;
