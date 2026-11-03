@@ -45,7 +45,7 @@ export default function Sidebar({ open, onClose, onNewChat }: Props) {
         </div>
 
         <p className="mt-auto px-5 py-5 text-xs leading-5 text-muted">
-          Preview version. Replies are examples until the AI is connected.
+          A.I. FARID can make mistakes. Check important information.
         </p>
       </aside>
     </>

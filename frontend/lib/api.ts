@@ -15,7 +15,10 @@ export async function sendMessage(message: string, signal: AbortSignal): Promise
   }
 
   if (!response.ok) {
-    throw new Error("Something went wrong. Please try again.");
+    const data = await response.json().catch(() => null);
+    // Validation errors (422) have a list as detail; only show plain backend messages.
+    const detail = typeof data?.detail === "string" ? data.detail : null;
+    throw new Error(detail ?? "Something went wrong. Please try again.");
   }
 
   const data: { reply: string } = await response.json();

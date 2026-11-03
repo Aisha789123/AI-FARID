@@ -3,9 +3,11 @@
 import os
 from typing import Annotated
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, StringConstraints
+
+from app.ai import AIError, generate_reply
 
 app = FastAPI(
     title="A.I. FARID API",
@@ -39,5 +41,9 @@ def health() -> dict[str, str]:
 
 
 @app.post("/chat", tags=["chat"])
-def chat(request: ChatRequest) -> ChatResponse:
-    return ChatResponse(reply=f'You said: "{request.message}". This reply comes from the A.I. FARID backend.')
+async def chat(request: ChatRequest) -> ChatResponse:
+    try:
+        reply = await generate_reply(request.message)
+    except AIError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.message)
+    return ChatResponse(reply=reply)
