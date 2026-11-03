@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { sendMessage } from "@/lib/api";
 import Composer from "./composer";
 import Sidebar from "./sidebar";
@@ -142,7 +142,9 @@ export default function Chat() {
           <div ref={bottomRef} />
         </div>
 
-        <Composer onSend={send} busy={busy} />
+        <Suspense>
+          <Composer onSend={send} busy={busy} />
+        </Suspense>
       </main>
     </div>
   );

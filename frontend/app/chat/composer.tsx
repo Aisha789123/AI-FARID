@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type KeyboardEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 type Props = {
   onSend: (text: string) => void;
@@ -6,8 +7,17 @@ type Props = {
 };
 
 export default function Composer({ onSend, busy }: Props) {
-  const [input, setInput] = useState("");
+  // Links like /chat?q=... prefill the message without sending it.
+  const question = useSearchParams().get("q")?.slice(0, 4000) ?? "";
+  const [input, setInput] = useState(question);
+  const field = useRef<HTMLTextAreaElement>(null);
   const canSend = input.trim() !== "" && !busy;
+
+  useEffect(() => {
+    if (!question || !field.current) return;
+    field.current.focus();
+    field.current.setSelectionRange(question.length, question.length);
+  }, [question]);
 
   function send() {
     if (!canSend) return;
@@ -32,6 +42,7 @@ export default function Composer({ onSend, busy }: Props) {
     <form onSubmit={handleSubmit} className="mx-auto w-full max-w-3xl px-4 pb-4 sm:px-6 sm:pb-6">
       <div className="flex items-end gap-2 rounded-3xl border border-line bg-background p-2 shadow-sm transition-colors focus-within:border-muted">
         <textarea
+          ref={field}
           value={input}
           onChange={(event) => setInput(event.target.value)}
           onKeyDown={handleKeyDown}
