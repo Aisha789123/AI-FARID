@@ -3,14 +3,11 @@
 import Image from "next/image";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { sendMessage } from "@/lib/api";
+import { addMessage, createChat, deleteChat, renameChat, useChats, type Message } from "@/lib/chats";
 import Composer from "./composer";
 import Sidebar from "./sidebar";
 
-type Message = {
-  id: number;
-  role: "user" | "assistant";
-  text: string;
-};
+const noMessages: Message[] = [];
 
 const suggestions = [
   "Explain a difficult concept simply",
@@ -19,11 +16,14 @@ const suggestions = [
 ];
 
 export default function Chat() {
-  const [messages, setMessages] = useState<Message[]>([]);
+  const store = useChats();
+  const chats = store?.chats ?? [];
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const active = chats.find((chat) => chat.id === activeId);
+  const messages = active?.messages ?? noMessages;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const nextId = useRef(0);
   const request = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -39,28 +39,30 @@ export default function Chat() {
     return () => window.removeEventListener("keydown", handleKey);
   }, []);
 
-  function addMessage(role: Message["role"], text: string) {
-    const id = nextId.current++;
-    setMessages((current) => [...current, { id, role, text }]);
-  }
-
   async function send(text: string) {
     // A ref instead of `busy` state, so two quick clicks can't both get through before a re-render.
     if (request.current) return;
 
     const controller = new AbortController();
     request.current = controller;
-    // Errors live in separate state, so they are never part of the conversation sent to the model.
-    const history = [
-      ...messages.map((message) => ({ role: message.role, content: message.text })),
-      { role: "user" as const, content: text },
-    ];
-    addMessage("user", text);
+    const message: Message = { role: "user", text };
+    // Errors live in separate state, so they are never saved or sent to the model.
+    const history = [...messages, message].map(({ role, text }) => ({ role, content: text }));
+
+    let chatId = active?.id;
+    if (chatId) {
+      addMessage(chatId, message);
+    } else {
+      chatId = createChat(message);
+      setActiveId(chatId);
+    }
     setError(null);
     setBusy(true);
 
     try {
-      addMessage("assistant", await sendMessage(history, controller.signal));
+      const reply = await sendMessage(history, controller.signal);
+      // The reply belongs to the chat it was asked in, and is dropped if that request was cancelled.
+      if (!controller.signal.aborted) addMessage(chatId, { role: "assistant", text: reply });
     } catch (err) {
       if (!controller.signal.aborted) {
         setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -73,18 +75,48 @@ export default function Chat() {
     }
   }
 
-  function newChat() {
+  function cancel() {
     request.current?.abort();
     request.current = null;
-    setMessages([]);
     setBusy(false);
     setError(null);
+  }
+
+  // The chat is only created and saved once the first message is sent.
+  function newChat() {
+    cancel();
+    setActiveId(null);
     setMenuOpen(false);
+  }
+
+  function openChat(id: string) {
+    if (id !== activeId) {
+      cancel();
+      setActiveId(id);
+    }
+    setMenuOpen(false);
+  }
+
+  function removeChat(id: string) {
+    if (id === activeId) {
+      cancel();
+      setActiveId(null);
+    }
+    deleteChat(id);
   }
 
   return (
     <div className="flex h-dvh">
-      <Sidebar open={menuOpen} onClose={() => setMenuOpen(false)} onNewChat={newChat} />
+      <Sidebar
+        open={menuOpen}
+        chats={chats}
+        activeId={active?.id ?? null}
+        onClose={() => setMenuOpen(false)}
+        onNewChat={newChat}
+        onOpenChat={openChat}
+        onRename={renameChat}
+        onDelete={removeChat}
+      />
 
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center justify-between border-b border-line px-4 md:hidden">
@@ -116,16 +148,16 @@ export default function Chat() {
             <Welcome onPick={send} />
           ) : (
             <ul className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6">
-              {messages.map((message) =>
+              {messages.map((message, index) =>
                 message.role === "user" ? (
                   <li
-                    key={message.id}
+                    key={index}
                     className="max-w-[85%] self-end whitespace-pre-wrap break-words rounded-2xl bg-surface px-4 py-2.5 leading-7"
                   >
                     {message.text}
                   </li>
                 ) : (
-                  <li key={message.id} className="flex gap-4">
+                  <li key={index} className="flex gap-4">
                     <Avatar />
                     <p className="min-w-0 whitespace-pre-wrap break-words pt-0.5 leading-7">{message.text}</p>
                   </li>
@@ -147,6 +179,11 @@ export default function Chat() {
           <div ref={bottomRef} />
         </div>
 
+        {store?.error && (
+          <p role="status" className="mx-auto w-full max-w-3xl px-4 pb-2 text-center text-xs leading-5 text-muted sm:px-6">
+            {store.error}
+          </p>
+        )}
         <Suspense>
           <Composer onSend={send} busy={busy} />
         </Suspense>

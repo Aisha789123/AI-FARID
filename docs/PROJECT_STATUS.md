@@ -1,6 +1,6 @@
 # A.I. FARID — Projectstatus
 
-_Laatst bijgewerkt: 4 november 2026 (fase 1.6, nog niet gecommit; laatste commit `2d60d51`)_
+_Laatst bijgewerkt: 4 november 2026 (fase 1.7, nog niet gecommit; laatste commit `a813810`)_
 
 ## 1. Wat is A.I. FARID?
 
@@ -35,15 +35,18 @@ AI-FARID/
 │   │   ├── globals.css      Kleuren (light/dark), animaties, rasterpatroon
 │   │   ├── favicon.ico      Witte F op zwart vierkant
 │   │   └── chat/
-│   │       ├── page.tsx     Chatpagina: berichten, loading, foutmeldingen
+│   │       ├── page.tsx     Chatpagina: actief gesprek, versturen, loading, foutmeldingen
 │   │       ├── composer.tsx Invoerveld en verzendknop
-│   │       └── sidebar.tsx  Sidebar met New Chat
+│   │       ├── sidebar.tsx  Sidebar: New Chat, gesprekkenlijst, hernoemen, verwijderen
+│   │       └── delete-dialog.tsx  Bevestigingsdialoog voor verwijderen
 │   ├── components/
 │   │   ├── brand.tsx        F-logo + "A.I. FARID" (link naar home)
 │   │   ├── mark.tsx         F-symbool als SVG (volgt de tekstkleur)
 │   │   ├── arrow.tsx        Pijl-icoon
 │   │   └── home/            hero.tsx, demo.tsx, capabilities.tsx, invite.tsx
-│   ├── lib/api.ts           sendMessage(): POST naar de backend
+│   ├── lib/
+│   │   ├── api.ts           sendMessage(): POST naar de backend
+│   │   └── chats.ts         Gesprekken opslaan in localStorage: useChats(), createChat(), addMessage() enz.
 │   ├── public/              ai-farid-logo.png (origineel), logo-mark.png, logo.png
 │   ├── .env.example         Voorbeeld van NEXT_PUBLIC_API_URL
 │   └── .env.local           Lokale instelling (niet in Git)
@@ -75,8 +78,22 @@ AI-FARID/
 - Voorbeeldvragen en kaarten openen `/chat?q=...`. De vraag wordt ingevuld, maar niet automatisch verstuurd.
 - Chatpagina met sidebar (New Chat), welkomstscherm met suggesties, "Thinking…"-status, foutmeldingen
   in het gesprek en bescherming tegen dubbel versturen. Enter verstuurt, Shift+Enter maakt een nieuwe regel.
-- De chat stuurt de laatste 20 berichten van het gesprek mee. Foutmeldingen staan los van de berichten en
-  worden nooit als antwoord van de assistent meegestuurd. New Chat wist de volledige gesprekscontext.
+- De chat stuurt de laatste 20 berichten van het actieve gesprek mee. Foutmeldingen staan los van de berichten
+  en worden nooit opgeslagen of als antwoord van de assistent meegestuurd.
+- **Chatgeschiedenis** (localStorage, sleutel `ai-farid:chats`):
+  - Gesprekken worden automatisch bewaard en blijven na verversen of opnieuw openen beschikbaar.
+  - De sidebar toont alle gesprekken, het laatst gebruikte bovenaan. Klikken opent een gesprek met zijn eigen context.
+  - New Chat opent een leeg scherm; het gesprek wordt pas bij het eerste bericht aangemaakt (geen lege gesprekken).
+  - Titel: automatisch uit het eerste gebruikersbericht (maximaal ongeveer 40 tekens, afgekapt op een woord).
+  - Hernoemen in de lijst zelf (Enter slaat op, Escape annuleert). Verwijderen via een eigen bevestigingsdialoog
+    (native `<dialog>`: focus blijft in de dialoog, Escape en klikken naast de dialoog annuleren;
+    Escape sluit op mobiel alleen de dialoog, niet de sidebar).
+  - Wisselen van gesprek, New Chat of het actieve gesprek verwijderen annuleert een lopend verzoek; dat
+    antwoord wordt niet opgeslagen. Antwoorden worden altijd opgeslagen bij het gesprek waarin de vraag gesteld is.
+  - Bij het starten wordt niets weggeschreven, dus bestaande gesprekken worden nooit overschreven door een lege lijst.
+  - Volle opslag, uitgeschakelde opslag en onleesbare gegevens geven een melding boven het invoerveld, geen crash.
+    Gesprekken blijven dan in het geheugen tot de pagina sluit.
+  - Een wijziging in een ander tabblad wordt direct overgenomen.
 - Light mode en dark mode (volgen de systeeminstelling), responsive voor desktop, tablet en mobiel.
 
 ## 5. Lokaal starten
@@ -123,23 +140,26 @@ $env:CORS_ORIGINS = "http://localhost:3000"    # kommagescheiden lijst
 - **Beperkte gesprekscontext.** Alleen de laatste 20 berichten gaan mee. Bij heel lange berichten kan het
   contextvenster van het model vol raken; Ollama kapt dan het oudste deel af.
 - Als een verzoek mislukt, blijft de vraag in het gesprek staan en gaat die bij de volgende vraag mee.
-- **Geen chatgeschiedenis.** Gesprekken staan alleen in het geheugen van de browser en zijn weg na
-  verversen of New Chat.
+- **Chatgeschiedenis alleen in deze browser.** Geen synchronisatie tussen apparaten of browsers; weg na het wissen
+  van sitegegevens, en niet bewaard in een privévenster. Niet versleuteld: iedereen met toegang tot het
+  browserprofiel kan de gesprekken lezen. Opslag is beperkt tot ongeveer 5 MB.
+- Als je tijdens "Thinking…" van gesprek wisselt, gaat dat antwoord verloren; de vraag blijft staan.
+- Na verversen opent de chat met een leeg scherm, niet in het laatst geopende gesprek.
 - **Geen Markdown-weergave.** Lijsten, vetgedrukte tekst en codeblokken uit het antwoord verschijnen als gewone tekst.
 - **Geen streaming.** Het antwoord verschijnt pas als het helemaal klaar is.
 - Het eerste verzoek na het starten kan enkele seconden duren, omdat Ollama het model dan nog laadt.
 - Teksten op de website zijn nog Engels. "No account needed" klopt nu, maar moet worden aangepast zodra er accounts komen.
 
-## 7. Fase 1.6 — gesprekscontext (klaar)
+## 7. Afgeronde fasen
 
-A.I. FARID begrijpt eerdere berichten in hetzelfde gesprek. Getest: eerst naam en lievelingskleur vertellen,
-daarna "Hoe heet ik en wat is mijn lievelingskleur?" → het model antwoordt correct.
+- **1.6 — gesprekscontext.** A.I. FARID begrijpt eerdere berichten in hetzelfde gesprek.
+- **1.7 — chatgeschiedenis.** Meerdere gesprekken maken, bewaren, hernoemen, verwijderen en opnieuw openen.
 
 De volgende fase is nog niet gekozen (zie hieronder).
 
 ## 8. Latere plannen
 
-- Chatgeschiedenis (gesprekken opslaan en terugzien)
+- Chatgeschiedenis op de server (database en accounts), zodat gesprekken op elk apparaat beschikbaar zijn
 - Markdown en codeblokken in antwoorden
 - Betere AI-modellen (bijvoorbeeld een groter lokaal model of een andere provider via `backend/app/ai.py`)
 - Uiteindelijk een mobiele app (Android en iOS)
