@@ -1,13 +1,16 @@
 """Entry point of the A.I. FARID backend API."""
 
 import os
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from app.ai import AIError, generate_reply
+
+# Only the most recent messages are sent to the model; older ones are dropped.
+MAX_MESSAGES = 20
 
 app = FastAPI(
     title="A.I. FARID API",
@@ -26,8 +29,20 @@ app.add_middleware(
 )
 
 
+class Message(BaseModel):
+    role: Literal["user", "assistant"]
+    content: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+
+
 class ChatRequest(BaseModel):
-    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=4000)]
+    messages: list[Message] = Field(min_length=1)
+
+    @field_validator("messages")
+    @classmethod
+    def check_messages(cls, messages: list[Message]) -> list[Message]:
+        if messages[-1].role != "user":
+            raise ValueError("The last message must be from the user.")
+        return messages[-MAX_MESSAGES:]
 
 
 class ChatResponse(BaseModel):
@@ -43,7 +58,7 @@ def health() -> dict[str, str]:
 @app.post("/chat", tags=["chat"])
 async def chat(request: ChatRequest) -> ChatResponse:
     try:
-        reply = await generate_reply(request.message)
+        reply = await generate_reply([message.model_dump() for message in request.messages])
     except AIError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message)
     return ChatResponse(reply=reply)

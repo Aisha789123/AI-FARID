@@ -50,12 +50,17 @@ export default function Chat() {
 
     const controller = new AbortController();
     request.current = controller;
+    // Errors live in separate state, so they are never part of the conversation sent to the model.
+    const history = [
+      ...messages.map((message) => ({ role: message.role, content: message.text })),
+      { role: "user" as const, content: text },
+    ];
     addMessage("user", text);
     setError(null);
     setBusy(true);
 
     try {
-      addMessage("assistant", await sendMessage(text, controller.signal));
+      addMessage("assistant", await sendMessage(history, controller.signal));
     } catch (err) {
       if (!controller.signal.aborted) {
         setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");

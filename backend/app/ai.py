@@ -24,13 +24,10 @@ class AIError(Exception):
         self.status_code = status_code
 
 
-async def generate_reply(message: str) -> str:
+async def generate_reply(messages: list[dict[str, str]]) -> str:
     payload = {
         "model": OLLAMA_MODEL,
-        "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": message},
-        ],
+        "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *messages],
         "stream": False,
     }
 

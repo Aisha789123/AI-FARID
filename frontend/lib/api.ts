@@ -1,12 +1,20 @@
 const apiUrl = process.env.NEXT_PUBLIC_API_URL;
 
-export async function sendMessage(message: string, signal: AbortSignal): Promise<string> {
+// The backend applies the same limit.
+const maxMessages = 20;
+
+type ChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+export async function sendMessage(messages: ChatMessage[], signal: AbortSignal): Promise<string> {
   let response: Response;
   try {
     response = await fetch(`${apiUrl}/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message }),
+      body: JSON.stringify({ messages: messages.slice(-maxMessages) }),
       signal,
     });
   } catch (error) {
