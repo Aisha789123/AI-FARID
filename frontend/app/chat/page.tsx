@@ -5,6 +5,8 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { sendMessage } from "@/lib/api";
 import { addMessage, createChat, deleteChat, renameChat, useChats, type Message } from "@/lib/chats";
 import Composer from "./composer";
+import CopyButton from "./copy-button";
+import Markdown from "./markdown";
 import Sidebar from "./sidebar";
 
 const noMessages: Message[] = [];
@@ -159,7 +161,12 @@ export default function Chat() {
                 ) : (
                   <li key={index} className="flex gap-4">
                     <Avatar />
-                    <p className="min-w-0 whitespace-pre-wrap break-words pt-0.5 leading-7">{message.text}</p>
+                    <div className="min-w-0 flex-1 pt-0.5">
+                      <Markdown text={message.text} />
+                      <div className="mt-2 -ml-2">
+                        <CopyButton text={message.text} label="Copy response" />
+                      </div>
+                    </div>
                   </li>
                 ),
               )}

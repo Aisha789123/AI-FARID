@@ -1,6 +1,6 @@
 # A.I. FARID — Projectstatus
 
-_Laatst bijgewerkt: 4 november 2026 (fase 1.7, nog niet gecommit; laatste commit `a813810`)_
+_Laatst bijgewerkt: 7 november 2026 (fase 1.8 afgerond)_
 
 ## 1. Wat is A.I. FARID?
 
@@ -14,6 +14,7 @@ We bouwen stap voor stap, met eenvoudige, professionele en uitbreidbare code.
 | Onderdeel | Technologie |
 |---|---|
 | Frontend | Next.js 16.4.5 (App Router), React 19.3, TypeScript 5, Tailwind CSS 4 |
+| Markdown | react-markdown 10.1, remark-gfm 4.0 (tabellen e.d.), rehype-highlight 7.0 (highlight.js, 37 talen) |
 | Backend | Python 3.13, FastAPI 0.162.0, Uvicorn 0.54.0, httpx 0.28.1 |
 | AI | Ollama (lokaal), model `qwen2.5:3b` |
 
@@ -31,14 +32,16 @@ AI-FARID/
 ├── frontend/
 │   ├── app/
 │   │   ├── page.tsx         Homepage
-│   │   ├── layout.tsx       Basislayout, lettertype (Geist), metadata
-│   │   ├── globals.css      Kleuren (light/dark), animaties, rasterpatroon
+│   │   ├── layout.tsx       Basislayout, lettertypen (Geist, Geist Mono), metadata
+│   │   ├── globals.css      Kleuren (light/dark), animaties, rasterpatroon, Markdown- en codestijl
 │   │   ├── favicon.ico      Witte F op zwart vierkant
 │   │   └── chat/
 │   │       ├── page.tsx     Chatpagina: actief gesprek, versturen, loading, foutmeldingen
 │   │       ├── composer.tsx Invoerveld en verzendknop
 │   │       ├── sidebar.tsx  Sidebar: New Chat, gesprekkenlijst, hernoemen, verwijderen
-│   │       └── delete-dialog.tsx  Bevestigingsdialoog voor verwijderen
+│   │       ├── delete-dialog.tsx  Bevestigingsdialoog voor verwijderen
+│   │       ├── markdown.tsx Markdown-weergave van AI-antwoorden, codeblokken
+│   │       └── copy-button.tsx    Kopieerknop (codeblok en volledig antwoord)
 │   ├── components/
 │   │   ├── brand.tsx        F-logo + "A.I. FARID" (link naar home)
 │   │   ├── mark.tsx         F-symbool als SVG (volgt de tekstkleur)
@@ -94,6 +97,16 @@ AI-FARID/
   - Volle opslag, uitgeschakelde opslag en onleesbare gegevens geven een melding boven het invoerveld, geen crash.
     Gesprekken blijven dan in het geheugen tot de pagina sluit.
   - Een wijziging in een ander tabblad wordt direct overgenomen.
+- **AI-antwoorden als Markdown** (gebruikersberichten blijven platte tekst):
+  - Koppen, vet, cursief, doorgehaald, lijsten, citaten, tabellen, links en inline code.
+  - Codeblokken met taalnaam, kopieerknop en rustige syntax highlighting (subtiele kleuren, apart voor light en dark);
+    code in Geist Mono. Zonder taal staat er "text" en is er geen highlighting.
+  - Onder elk antwoord een kopieerknop die de originele Markdown-tekst kopieert.
+  - Lange codeblokken en brede tabellen scrollen horizontaal; de pagina wordt op mobiel niet breder.
+  - Veilig: HTML in antwoorden wordt niet uitgevoerd (`skipHtml`), onveilige links (`javascript:`, `data:` enz.)
+    worden gewone tekst, afbeeldingen worden niet geladen. Links openen in een nieuw tabblad
+    (`rel="noopener noreferrer"`).
+- De Next.js-ontwikkelindicator staat uit (`devIndicators: false` in `next.config.ts`).
 - Light mode en dark mode (volgen de systeeminstelling), responsive voor desktop, tablet en mobiel.
 
 ## 5. Lokaal starten
@@ -136,7 +149,7 @@ $env:CORS_ORIGINS = "http://localhost:3000"    # kommagescheiden lijst
 
 - **Nederlands van `qwen2.5:3b` is matig.** Het model maakt taalfouten (bijvoorbeeld "je te help",
   "vandaagande") en gebruikt soms Engelse namen ("Paris"). Een extra regel in de system prompt hielp niet.
-  Het ligt aan de grootte van het model.
+  Het ligt aan de grootte van het model. De kwaliteit van het model moet later worden verbeterd.
 - **Beperkte gesprekscontext.** Alleen de laatste 20 berichten gaan mee. Bij heel lange berichten kan het
   contextvenster van het model vol raken; Ollama kapt dan het oudste deel af.
 - Als een verzoek mislukt, blijft de vraag in het gesprek staan en gaat die bij de volgende vraag mee.
@@ -145,7 +158,11 @@ $env:CORS_ORIGINS = "http://localhost:3000"    # kommagescheiden lijst
   browserprofiel kan de gesprekken lezen. Opslag is beperkt tot ongeveer 5 MB.
 - Als je tijdens "Thinking…" van gesprek wisselt, gaat dat antwoord verloren; de vraag blijft staan.
 - Na verversen opent de chat met een leeg scherm, niet in het laatst geopende gesprek.
-- **Geen Markdown-weergave.** Lijsten, vetgedrukte tekst en codeblokken uit het antwoord verschijnen als gewone tekst.
+- Kopiëren werkt alleen via `localhost` of https. Via een IP-adres op het lokale netwerk (bijvoorbeeld bij testen op
+  een telefoon) blokkeert de browser het klembord en toont de knop "Copy failed".
+- De Markdown-packages maken `/chat` ongeveer 93 kB (gzip) groter, vooral door highlight.js. De homepage blijft gelijk.
+- `npm audit` meldt 8 matige kwetsbaarheden in de development dependencies (ESLint-tooling, `minimatch`),
+  alleen bij ontwikkelen. De productiepackages hebben er geen (`npm audit --omit=dev`: 0 kwetsbaarheden).
 - **Geen streaming.** Het antwoord verschijnt pas als het helemaal klaar is.
 - Het eerste verzoek na het starten kan enkele seconden duren, omdat Ollama het model dan nog laadt.
 - Teksten op de website zijn nog Engels. "No account needed" klopt nu, maar moet worden aangepast zodra er accounts komen.
@@ -154,12 +171,13 @@ $env:CORS_ORIGINS = "http://localhost:3000"    # kommagescheiden lijst
 
 - **1.6 — gesprekscontext.** A.I. FARID begrijpt eerdere berichten in hetzelfde gesprek.
 - **1.7 — chatgeschiedenis.** Meerdere gesprekken maken, bewaren, hernoemen, verwijderen en opnieuw openen.
+- **1.8 — professionele AI-antwoorden.** Markdown, codeblokken met highlighting en kopieerknoppen.
+  Getest met lint, build, `npm audit` en een handmatige browsertest.
 
 De volgende fase is nog niet gekozen (zie hieronder).
 
 ## 8. Latere plannen
 
 - Chatgeschiedenis op de server (database en accounts), zodat gesprekken op elk apparaat beschikbaar zijn
-- Markdown en codeblokken in antwoorden
 - Betere AI-modellen (bijvoorbeeld een groter lokaal model of een andere provider via `backend/app/ai.py`)
 - Uiteindelijk een mobiele app (Android en iOS)
