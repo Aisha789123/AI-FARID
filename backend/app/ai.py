@@ -3,7 +3,7 @@ import os
 import httpx
 
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
-OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
+OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b-instruct-2507-q4_K_M")
 
 # Local models can be slow, especially on the first request while the model loads into memory.
 TIMEOUT = httpx.Timeout(120.0, connect=5.0)

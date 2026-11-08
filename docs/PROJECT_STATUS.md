@@ -1,6 +1,6 @@
 # A.I. FARID — Projectstatus
 
-_Laatst bijgewerkt: 7 november 2026 (fase 1.8 afgerond)_
+_Laatst bijgewerkt: 8 november 2026 (fase 1.9 afgerond)_
 
 ## 1. Wat is A.I. FARID?
 
@@ -16,7 +16,7 @@ We bouwen stap voor stap, met eenvoudige, professionele en uitbreidbare code.
 | Frontend | Next.js 16.4.5 (App Router), React 19.3, TypeScript 5, Tailwind CSS 4 |
 | Markdown | react-markdown 10.1, remark-gfm 4.0 (tabellen e.d.), rehype-highlight 7.0 (highlight.js, 37 talen) |
 | Backend | Python 3.13, FastAPI 0.162.0, Uvicorn 0.54.0, httpx 0.28.1 |
-| AI | Ollama (lokaal), model `qwen2.5:3b` |
+| AI | Ollama (lokaal), model `qwen3:4b-instruct-2507-q4_K_M` (Qwen3 4B Instruct) |
 
 Er is nog geen database, geen authenticatie en geen betaalde AI-API.
 
@@ -140,16 +140,26 @@ Website: http://localhost:3000. De chat staat op http://localhost:3000/chat.
 **Optionele instellingen** (in de backend-terminal, vóór `uvicorn`):
 
 ```powershell
-$env:OLLAMA_MODEL = "qwen3:4b"                 # standaard: qwen2.5:3b
+$env:OLLAMA_MODEL = "qwen2.5:3b"               # standaard: qwen3:4b-instruct-2507-q4_K_M
 $env:OLLAMA_URL = "http://127.0.0.1:11434"     # standaard
 $env:CORS_ORIGINS = "http://localhost:3000"    # kommagescheiden lijst
 ```
 
 ## 6. Bekende beperkingen
 
-- **Nederlands van `qwen2.5:3b` is matig.** Het model maakt taalfouten (bijvoorbeeld "je te help",
-  "vandaagande") en gebruikt soms Engelse namen ("Paris"). Een extra regel in de system prompt hielp niet.
-  Het ligt aan de grootte van het model. De kwaliteit van het model moet later worden verbeterd.
+- **Snelheid.** Qwen3 4B Instruct maakt ongeveer 20 tokens per seconde: 5–30 s per antwoord, tegen 2–8 s bij
+  `qwen2.5:3b`. Het model past niet helemaal in de 4 GB VRAM (GTX 1650 Ti): ongeveer 2,3 GB staat op de GPU en
+  ongeveer 1,2 GB op de CPU. Lange antwoorden kunnen dus tot ongeveer 30 s duren, zonder tussentijdse weergave.
+- **RAM.** Met het model geladen gebruikt Ollama ongeveer 1,7 GB RAM. Zorg voor ongeveer 3 GB vrij RAM; met veel open
+  programma's (browser, VS Code) wordt het krap.
+- **Nederlands is beter, maar niet foutloos.** Qwen3 4B Instruct maakt nog kleine fouten en anglicismen
+  (bijvoorbeeld "Het eerste paar dagen", "erg waardevol vinden" in plaats van "op prijs stellen"), is soms te lang
+  en volgt niet altijd alle instructies tegelijk.
+- **Fouten bij het overnemen van Nederlandse namen in code.** Bij een vervolgvraag schreef het model
+  `is_priemgetal(3)` als `is_priem-3)` of `is_priemetgetal(3)`. De code is dan niet uitvoerbaar. Dit komt van het
+  model zelf (rechtstreeks via Ollama getest), niet van de backend.
+- De backend stuurt geen eigen modelinstellingen mee; Ollama gebruikt de standaardwaarden van het model
+  (temperature 0.7, top_p 0.8, top_k 20).
 - **Beperkte gesprekscontext.** Alleen de laatste 20 berichten gaan mee. Bij heel lange berichten kan het
   contextvenster van het model vol raken; Ollama kapt dan het oudste deel af.
 - Als een verzoek mislukt, blijft de vraag in het gesprek staan en gaat die bij de volgende vraag mee.
@@ -164,7 +174,7 @@ $env:CORS_ORIGINS = "http://localhost:3000"    # kommagescheiden lijst
 - `npm audit` meldt 8 matige kwetsbaarheden in de development dependencies (ESLint-tooling, `minimatch`),
   alleen bij ontwikkelen. De productiepackages hebben er geen (`npm audit --omit=dev`: 0 kwetsbaarheden).
 - **Geen streaming.** Het antwoord verschijnt pas als het helemaal klaar is.
-- Het eerste verzoek na het starten kan enkele seconden duren, omdat Ollama het model dan nog laadt.
+- Het eerste verzoek na het starten duurt langer (gemeten: 6–26 s extra), omdat Ollama het model dan nog laadt.
 - Teksten op de website zijn nog Engels. "No account needed" klopt nu, maar moet worden aangepast zodra er accounts komen.
 
 ## 7. Afgeronde fasen
@@ -173,11 +183,32 @@ $env:CORS_ORIGINS = "http://localhost:3000"    # kommagescheiden lijst
 - **1.7 — chatgeschiedenis.** Meerdere gesprekken maken, bewaren, hernoemen, verwijderen en opnieuw openen.
 - **1.8 — professionele AI-antwoorden.** Markdown, codeblokken met highlighting en kopieerknoppen.
   Getest met lint, build, `npm audit` en een handmatige browsertest.
+- **1.9 — beter AI-model.** Het standaardmodel is nu `qwen3:4b-instruct-2507-q4_K_M` (was `qwen2.5:3b`).
+  Het oude model blijft geïnstalleerd en is te kiezen met `OLLAMA_MODEL`.
 
-De volgende fase is nog niet gekozen (zie hieronder).
+De voorgestelde volgende fase is **streaming**: het antwoord woord voor woord tonen, zodat de langere wachttijd van
+het nieuwe model minder opvalt.
+
+### Benchmark fase 1.9
+
+Getest op een GTX 1650 Ti (4 GB VRAM) met 16 GB RAM, met de system prompt van de backend
+(temperature 0.3, seed 42, num_ctx 4096). De benchmarkbestanden staan buiten het project in
+`C:\Users\aisha\Documents\AI-FARID-benchmark`.
+
+| Model | Snelheid | Tijd per antwoord | Geheugen | Resultaat |
+|---|---|---|---|---|
+| `qwen2.5:3b` | ~55 tok/s | 2–8 s | 2,2 GB, 100% GPU | Snel, maar veel Nederlandse taalfouten en een foute oplossing bij de codevraag |
+| `qwen3:4b` (Thinking) | ~11–15 tok/s | 1–5 min | 3,5 GB, deels CPU | Te traag: denkt bij elke vraag 750–3500 tokens na; benchmark gestopt |
+| `qwen3:4b-instruct-2507-q4_K_M` | ~20 tok/s | 4–27 s | 3,5 GB, deels CPU | Natuurlijker Nederlands, betere uitleg, correcte codeoplossing |
+
+Kwaliteitstest: drie vragen (Nederlands, Engels, code) en vier extra Nederlandse vragen (spreektaal, formele e-mail,
+technische uitleg, meerdere instructies). In een blinde vergelijking met `qwen2.5:3b` won Qwen3 4B Instruct op
+spreektaal, e-mail, technische uitleg, Engels en code. Alleen bij de vraag met meerdere instructies volgde
+`qwen2.5:3b` de regels beter.
 
 ## 8. Latere plannen
 
 - Chatgeschiedenis op de server (database en accounts), zodat gesprekken op elk apparaat beschikbaar zijn
-- Betere AI-modellen (bijvoorbeeld een groter lokaal model of een andere provider via `backend/app/ai.py`)
+- Streaming van AI-antwoorden (voorgestelde volgende fase)
+- Nog betere AI-modellen (bijvoorbeeld een groter lokaal model of een andere provider via `backend/app/ai.py`)
 - Uiteindelijk een mobiele app (Android en iOS)
