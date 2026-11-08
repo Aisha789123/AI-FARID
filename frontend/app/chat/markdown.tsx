@@ -1,4 +1,4 @@
-import { memo, type ComponentProps } from "react";
+import { createElement, memo, type ComponentProps } from "react";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
@@ -16,7 +16,27 @@ const rehypePlugins = [rehypeHighlight];
 // Images would load from any server the model names, so they are left out.
 const disallowedElements = ["img"];
 
+// Each block takes its direction from its own text, so an Urdu line reads right-to-left
+// even between Dutch or English lines.
+function autoDir(tag: string) {
+  return function Block(props: ExtraProps) {
+    return createElement(tag, { ...withoutNode(props), dir: "auto" });
+  };
+}
+
+// react-markdown passes its syntax tree node as a prop; it must not end up on the HTML element.
+function withoutNode<T extends ExtraProps>(props: T): Omit<T, "node"> {
+  const rest = { ...props };
+  delete rest.node;
+  return rest;
+}
+
+const blocks = ["p", "ul", "ol", "li", "blockquote", "h1", "h2", "h3", "h4", "h5", "h6", "th", "td"] as const;
+
 const components: Components = {
+  ...Object.fromEntries(blocks.map((tag) => [tag, autoDir(tag)])),
+  // Code always reads left-to-right, also inside a right-to-left paragraph.
+  code: (props) => <code dir="ltr" {...withoutNode(props)} />,
   // Unsafe links (e.g. javascript:) arrive here with an empty href; show them as plain text.
   a: ({ href, children }) =>
     href ? (
@@ -47,7 +67,7 @@ function CodeBlock({ node, children }: ComponentProps<"pre"> & ExtraProps) {
     : undefined;
 
   return (
-    <div className="my-4 overflow-hidden rounded-xl border border-line bg-panel first:mt-0 last:mb-0">
+    <div dir="ltr" className="my-4 overflow-hidden rounded-xl border border-line bg-panel first:mt-0 last:mb-0">
       <div className="flex items-center justify-between border-b border-line bg-surface py-1 pr-1.5 pl-4">
         <span className="font-mono text-xs text-muted">{language ?? "text"}</span>
         <CopyButton text={node ? textOf(node).replace(/\n$/, "") : ""} label="Copy code" />

@@ -37,6 +37,8 @@ export default function Chat() {
   // The reply while it streams in; null until the first piece arrives.
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The chat whose last reply was written without all earlier messages, because they didn't fit.
+  const [trimmedId, setTrimmedId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const request = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -90,12 +92,13 @@ export default function Chat() {
     }
 
     try {
-      await streamMessage(history, controller.signal, (text) => {
+      const context = await streamMessage(history, controller.signal, (text) => {
         reply += text;
         timer ??= window.setTimeout(show, 100);
       });
       // The reply belongs to the chat it was asked in, and is dropped if that request was cancelled.
       if (controller.signal.aborted && !stopped(controller)) return;
+      setTrimmedId(context.messages < history.length || context.shortened ? chatId : null);
       if (reply.trim()) addMessage(chatId, { role: "assistant", text: reply.trim() });
       else setError("The AI model returned an empty reply. Please try again.");
     } catch (err) {
@@ -211,7 +214,10 @@ export default function Chat() {
               {messages.map((message, index) =>
                 message.role === "user" ? (
                   <li key={index} className="flex max-w-[85%] flex-col items-end self-end">
-                    <p className="max-w-full whitespace-pre-wrap break-words rounded-2xl bg-surface px-4 py-2.5 leading-7">
+                    <p
+                      dir="auto"
+                      className="max-w-full whitespace-pre-wrap break-words rounded-2xl bg-surface px-4 py-2.5 leading-7"
+                    >
                       {message.text}
                     </p>
                     <div className="mt-1 -mr-2">
@@ -260,6 +266,11 @@ export default function Chat() {
         {store?.error && (
           <p role="status" className="mx-auto w-full max-w-3xl px-4 pb-2 text-center text-xs leading-5 text-muted sm:px-6">
             {store.error}
+          </p>
+        )}
+        {active && trimmedId === active.id && (
+          <p role="status" className="mx-auto w-full max-w-3xl px-4 pb-2 text-center text-xs leading-5 text-muted sm:px-6">
+            This chat is long: A.I. FARID only sees part of the earlier messages.
           </p>
         )}
         <Suspense>

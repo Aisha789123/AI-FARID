@@ -1,5 +1,7 @@
 import json
+import math
 import os
+import re
 from collections.abc import AsyncGenerator
 
 import httpx
@@ -9,6 +11,14 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b-instruct-2507-q4_K_M")
 
 # Local models can be slow, especially on the first request while the model loads into memory.
 TIMEOUT = httpx.Timeout(120.0, connect=5.0)
+
+# The context Ollama uses for this model on a 4 GB GPU ("default_num_ctx" in the Ollama log).
+# The app doesn't send num_ctx, so this must be updated if Ollama or the GPU changes.
+CONTEXT_TOKENS = 4096
+# Kept free for the reply.
+REPLY_TOKENS = 1024
+# Chat template tokens around each message: <|im_start|>role ... <|im_end|>.
+MESSAGE_OVERHEAD = 8
 
 SYSTEM_PROMPT = """You are A.I. FARID, a helpful and reliable AI assistant.
 
@@ -24,6 +34,119 @@ class AIError(Exception):
         super().__init__(message)
         self.message = message
         self.status_code = status_code
+
+
+def char_tokens(char: str) -> float:
+    code = ord(char)
+    if char.isascii() and char.isdigit():
+        return 1
+    if code < 0x80:
+        return 0.4
+    # Accented Latin letters and Arabic script (Urdu).
+    if code < 0x250 or 0x600 <= code < 0x780 or 0xFB50 <= code < 0xFF00:
+        return 1
+    return 2
+
+
+def estimate_tokens(text: str) -> int:
+    """Estimate the token count on the high side; Ollama has no endpoint to count tokens.
+
+    Calibrated on 32 real counts (Dutch, English, Urdu, code, emoji): never below the real count,
+    on average about 1.4 times too high. Each digit is a separate token for this model.
+    """
+    return math.ceil(sum(char_tokens(char) for char in text)) + MESSAGE_OVERHEAD
+
+
+def fit_context(messages: list[dict[str, str]]) -> tuple[list[dict[str, str]], bool]:
+    """Keep the newest messages that fit in the context, with room for the system prompt and the reply.
+
+    The newest message is always kept whole. The first older message that doesn't fit is shortened
+    (start and end kept), and everything before it is left out. Returns the messages and whether one was shortened.
+    """
+    budget = CONTEXT_TOKENS - REPLY_TOKENS - estimate_tokens(SYSTEM_PROMPT)
+    *older, newest = messages
+    cost = estimate_tokens(newest["content"])
+    if cost > budget:
+        raise AIError("Your message is too long for the AI model to read at once. Please shorten it.", 413)
+    kept = [newest]
+    budget -= cost
+
+    for message in reversed(older):
+        cost = estimate_tokens(message["content"])
+        if cost <= budget:
+            kept.append(message)
+            budget -= cost
+            continue
+        short = shorten(message["content"], budget)
+        if short:
+            kept.append({**message, "content": short})
+        return kept[::-1], short is not None
+    return kept[::-1], False
+
+
+# A shortened message must keep at least this much of its text, or it is left out.
+MIN_PART_TOKENS = 300
+OMITTED = "[... content omitted due to context limit ...]"
+OMITTED_CODE = "[... content omitted due to context limit; the code before and after this is incomplete ...]"
+FENCE = re.compile(r"^\s*```", re.MULTILINE)
+
+
+def shorten(text: str, budget: int) -> str | None:
+    """Keep about the first 2/3 and the last 1/3 of the text that fit in the budget, with a marker in between.
+
+    Cuts at a paragraph, line or word boundary. A cut inside a code block closes and reopens it,
+    and the marker then says the code is incomplete, so partial code doesn't look complete.
+    """
+    # Room for the marker and the code fences that may be added around it.
+    room = budget - estimate_tokens(OMITTED_CODE) - 4
+    while room >= MIN_PART_TOKENS:
+        head_end = cut_forward(text, room * 2 / 3)
+        tail_start = max(cut_backward(text, room / 3), head_end)
+        head_in_code = in_code(text, head_end)
+        tail_in_code = in_code(text, tail_start)
+        marker = OMITTED_CODE if head_in_code or tail_in_code else OMITTED
+        head = text[:head_end].rstrip() + ("\n```" if head_in_code else "")
+        tail = ("```\n" if tail_in_code else "") + text[tail_start:].lstrip()
+        short = f"{head}\n\n{marker}\n\n{tail}"
+        if estimate_tokens(short) <= budget:
+            return short
+        room = int(room * 0.9)
+    return None
+
+
+def cut_forward(text: str, tokens: float) -> int:
+    """End of the longest start of the text within the token count, moved back to a boundary."""
+    end, used = 0, 0.0
+    while end < len(text) and used + char_tokens(text[end]) <= tokens:
+        used += char_tokens(text[end])
+        end += 1
+    if end == len(text):
+        return end
+    for boundary, keep in (("\n\n", 0.7), ("\n", 0.85), (" ", 0.0)):
+        found = text.rfind(boundary, 0, end)
+        if found > 0 and found >= end * keep:
+            return found
+    return end
+
+
+def cut_backward(text: str, tokens: float) -> int:
+    """Start of the longest end of the text within the token count, moved forward to a boundary."""
+    start, used = len(text), 0.0
+    while start > 0 and used + char_tokens(text[start - 1]) <= tokens:
+        start -= 1
+        used += char_tokens(text[start])
+    if start == 0:
+        return start
+    for boundary, keep in (("\n\n", 0.3), ("\n", 0.15), (" ", 1.0)):
+        found = text.find(boundary, start)
+        if found != -1 and found - start <= (len(text) - start) * keep:
+            return found + len(boundary)
+    return start
+
+
+def in_code(text: str, index: int) -> bool:
+    # An odd number of ``` fences before this point means it is inside a code block.
+    return len(FENCE.findall(text, 0, index)) % 2 == 1
 
 
 def build_payload(messages: list[dict[str, str]], stream: bool) -> dict:

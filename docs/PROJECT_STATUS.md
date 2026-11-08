@@ -33,7 +33,7 @@ AI-FARID/
 │   ├── app/
 │   │   ├── page.tsx         Homepage
 │   │   ├── layout.tsx       Basislayout, lettertypen (Geist, Geist Mono), metadata
-│   │   ├── globals.css      Kleuren (light/dark), animaties, rasterpatroon, Markdown- en codestijl
+│   │   ├── globals.css      Kleuren (light/dark), animaties, rasterpatroon, Markdown- en codestijl (ook rechts-naar-links)
 │   │   ├── favicon.ico      Witte F op zwart vierkant
 │   │   └── chat/
 │   │       ├── page.tsx     Chatpagina: actief gesprek, versturen, loading, foutmeldingen
@@ -69,6 +69,23 @@ AI-FARID/
     getrimd en moet minstens 1 teken lang zijn, met een maximum per rol: 4000 tekens voor `user`, 16 000 voor
     `assistant`; het laatste bericht moet van de `user` zijn.
   - Alleen de laatste 20 berichten worden gebruikt; oudere berichten vallen weg (geen fout).
+  - **Tokenbudget** (`fit_context()` in `ai.py`): van die maximaal 20 berichten gaan alleen de nieuwste mee die
+    in het contextvenster passen. Contextvenster 4096 tokens (`CONTEXT_TOKENS`, de standaard die Ollama voor deze GPU
+    kiest), waarvan 1024 vrij voor het antwoord (`REPLY_TOKENS`) en een deel voor de system prompt; voor de
+    geschiedenis blijft ongeveer 2870 geschatte tokens over. Het nieuwste bericht blijft altijd volledig. Daarna gaan,
+    van nieuw naar oud, hele berichten mee zolang ze passen. Het eerste bericht dat niet meer past, wordt **ingekort**:
+    ongeveer 2/3 van het begin en 1/3 van het einde blijven, geknipt op een alinea-, regel- of woordgrens, met
+    `[... content omitted due to context limit ...]` ertussen. Valt de knip in een codeblok, dan wordt het blok
+    gesloten en weer geopend en zegt de markering dat de code ervoor en erna onvolledig is. Is er minder dan
+    ongeveer 350 tokens ruimte (minimaal 300 voor de tekst zelf plus ongeveer 50 voor de inkortmarkering en
+    eventuele code-fences), dan valt het bericht weg in plaats van een klein stukje te houden. Alles daarvoor valt weg.
+    Past zelfs het nieuwste bericht niet, dan volgt `413` met een duidelijke melding. De opgeslagen chatgeschiedenis
+    verandert niet; alleen wat het model ziet.
+  - **Tokens worden geschat**, omdat Ollama geen endpoint heeft om tokens te tellen en er geen extra dependency bij
+    moet: 0,4 per gewoon ASCII-teken, 1 per cijfer, 1 per letter met accent of Urdu-teken, 2 per ander teken
+    (bijvoorbeeld emoji), plus 8 per bericht. Geijkt op 32 echte tellingen van Ollama (Nederlands, Engels, Urdu,
+    code, emoji): nooit te laag, gemiddeld ongeveer 1,4 keer te hoog. Een vraag van 4000 tekens past altijd bij
+    gewone tekst; bij Urdu ongeveer 2800 tekens.
   - De system prompt wordt altijd door de backend vooraan toegevoegd en kan niet door de client worden meegestuurd.
   - System prompt: behulpzaam, correct, de taal van de gebruiker (standaard Nederlands), beknopt.
   - Duidelijke fouten: Ollama niet bereikbaar (`503`), model niet geïnstalleerd (`503`, met `ollama pull`-tip),
@@ -76,6 +93,8 @@ AI-FARID/
   - Timeout: 5 s om verbinding te maken, 120 s voor het antwoord.
 - `POST /chat/stream`: zelfde verzoek en validatie als `/chat`, maar het antwoord komt direct uit Ollama in stukjes
   binnen als NDJSON (`application/x-ndjson`, UTF-8), één JSON-object per regel:
+  eerst `{"context_messages": n, "context_shortened": true/false}` (hoeveel van de nieuwste berichten het model
+  ziet, en of het oudste daarvan is ingekort), dan
   `{"text": "..."}` voor elk stukje, daarna `{"done": true}` als het antwoord compleet is,
   of `{"error": "..."}` als het halverwege misgaat.
   - De backend wacht op het eerste stukje voordat de stream begint. Fouten daarvoor (Ollama niet bereikbaar, model
@@ -135,6 +154,15 @@ AI-FARID/
     code in Geist Mono. Zonder taal staat er "text" en is er geen highlighting.
   - Onder elk antwoord een kopieerknop die de originele Markdown-tekst kopieert.
   - Lange codeblokken en brede tabellen scrollen horizontaal; de pagina wordt op mobiel niet breder.
+  - **Rechts-naar-links (Urdu, Arabisch)**: elk tekstblok (alinea, lijst, kop, citaat, tabelcel) en elk eigen bericht
+    krijgt `dir="auto"` en kiest zijn richting op basis van de eigen tekst. Een Urdu-alinea tussen Nederlandse
+    alinea's staat dus rechts uitgelijnd. Codeblokken en inline code blijven altijd links-naar-rechts. De Markdown-CSS
+    gebruikt logische eigenschappen (`padding-inline-start`, `border-inline-start`, `text-align: start`), zodat
+    lijsten en citaten in beide richtingen goed staan; voor Nederlands en Engels verandert er niets.
+- Als het model niet het hele gesprek meer ziet (meer dan 20 berichten, berichten weggelaten of ingekort), staat
+  na het antwoord boven het invoerveld: "This chat is long: A.I. FARID only sees part of the earlier messages."
+  Deze melding hoort bij het laatste volledige antwoord (niet na Stop of een fout) en wordt niet opgeslagen;
+  na verversen verschijnt ze pas weer bij het volgende antwoord.
   - Veilig: HTML in antwoorden wordt niet uitgevoerd (`skipHtml`), onveilige links (`javascript:`, `data:` enz.)
     worden gewone tekst, afbeeldingen worden niet geladen. Links openen in een nieuw tabblad
     (`rel="noopener noreferrer"`).
@@ -149,10 +177,12 @@ AI-FARID/
 ollama list
 ```
 
+Open beide terminals in de hoofdmap van het project (`AI-FARID`).
+
 **Backend** (terminal 1):
 
 ```powershell
-cd C:\Users\aisha\Documents\AI-FARID\backend
+cd backend
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt   # alleen nodig na wijzigingen in requirements.txt
 uvicorn app.main:app --reload
@@ -163,7 +193,7 @@ API-documentatie: http://127.0.0.1:8000/docs
 **Frontend** (terminal 2):
 
 ```powershell
-cd C:\Users\aisha\Documents\AI-FARID\frontend
+cd frontend
 npm run dev
 ```
 
@@ -193,8 +223,19 @@ $env:CORS_ORIGINS = "http://localhost:3000"    # kommagescheiden lijst
   model zelf (rechtstreeks via Ollama getest), niet van de backend.
 - De backend stuurt geen eigen modelinstellingen mee; Ollama gebruikt de standaardwaarden van het model
   (temperature 0.7, top_p 0.8, top_k 20).
-- **Beperkte gesprekscontext.** Alleen de laatste 20 berichten gaan mee. Bij heel lange berichten kan het
-  contextvenster van het model vol raken; Ollama kapt dan het oudste deel af.
+- **Beperkte gesprekscontext.** Het model ziet hooguit de laatste 20 berichten en ongeveer 2870 geschatte tokens
+  geschiedenis. Wat daarbuiten valt, is voor het model echt weg; het kan die informatie niet meer gebruiken.
+  Omdat de schatting voorzichtig is, wordt in de praktijk minder geschiedenis meegestuurd dan zou passen
+  (ongeveer 2/3 van de ruimte).
+- Van een ingekort bericht ziet het model alleen het begin en het einde. Vragen over details uit het weggelaten
+  midden (bijvoorbeeld een hoofdstuk in het midden van een lang verhaal, of een functie midden in lange code) kan het
+  niet goed beantwoorden. Alleen het eerste bericht dat niet past wordt ingekort; alles daarvoor valt weg.
+- Als informatie uit de context gevallen is, zegt het model niet altijd dat het iets niet weet; in de test verzon
+  het een antwoord. Dat is een punt voor de system prompt (fase 1.11, stap 3).
+- `CONTEXT_TOKENS` (4096) moet overeenkomen met het contextvenster dat Ollama kiest; de app stuurt `num_ctx` niet
+  mee. Kiest Ollama na een update of op andere hardware een kleiner venster, dan moet deze waarde mee veranderen.
+- De tokenschatting is geijkt op 32 voorbeelden. Zeer ongewone tekst (lange reeksen symbolen of tekens uit andere
+  schriften) kan meer tokens kosten dan geschat; Ollama kapt dan zelf nog af, zoals voorheen.
 - Als een verzoek mislukt, blijft de vraag in het gesprek staan en gaat die bij de volgende vraag mee.
 - **Chatgeschiedenis alleen in deze browser.** Geen synchronisatie tussen apparaten of browsers; weg na het wissen
   van sitegegevens, en niet bewaard in een privévenster. Niet versleuteld: iedereen met toegang tot het
@@ -233,13 +274,25 @@ $env:CORS_ORIGINS = "http://localhost:3000"    # kommagescheiden lijst
   lint, build en een handmatige browsertest. Daarnaast: het open gesprek blijft na verversen open, en eigen
   berichten hebben een kopieerknop.
 
-De volgende fase is nog niet gekozen.
+**1.11 — kwaliteit van de AI-antwoorden (bezig).**
+- Stap 1, nulmeting: 15 testvragen met de huidige instellingen (en seed 42); resultaten in
+  `AI-FARID-benchmark\quality_baseline.md`. Belangrijkste problemen: context viel bij lange gesprekken ongemerkt weg,
+  verzonnen datum en details, taalfouten in het Nederlands.
+- Stap 2, context en rechts-naar-links: tokenbudget, inkorten van het eerste bericht dat niet past, melding bij
+  weggevallen of ingekorte context, `dir="auto"`.
+  - Vraag 15b uit de nulmeting opnieuw: de prompt is nu 2279 echte tokens (was 3461, afgekapt door Ollama) en past
+    met ruimte voor het antwoord. De geheime code uit het weggevallen begin kent het model terecht niet meer, maar
+    het verzint nog steeds een antwoord.
+  - In de browsertest viel een verhaal van ongeveer 1500 woorden over "Elysium-9" eerst volledig weg, waardoor het
+    model bij een vervolgvraag de stad niet kende. Nu wordt het verhaal ingekort meegestuurd (in de test 6530 van
+    8910 tekens, 1961 echte prompttokens) en beschrijft het model het vervoer, de scholen en de ziekenhuizen
+    van Elysium-9.
 
 ### Benchmark fase 1.9
 
 Getest op een GTX 1650 Ti (4 GB VRAM) met 16 GB RAM, met de system prompt van de backend
-(temperature 0.3, seed 42, num_ctx 4096). De benchmarkbestanden staan buiten het project in
-`C:\Users\aisha\Documents\AI-FARID-benchmark`.
+(temperature 0.3, seed 42, num_ctx 4096). De benchmarkbestanden staan buiten het project, in een aparte map
+naast de projectmap (`../AI-FARID-benchmark`).
 
 | Model | Snelheid | Tijd per antwoord | Geheugen | Resultaat |
 |---|---|---|---|---|

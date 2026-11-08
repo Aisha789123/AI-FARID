@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
-from app.ai import AIError, generate_reply, stream_reply
+from app.ai import AIError, fit_context, generate_reply, stream_reply
 
 # Only the most recent messages are sent to the model; older ones are dropped.
 MAX_MESSAGES = 20
@@ -70,7 +70,8 @@ def health() -> dict[str, str]:
 @app.post("/chat", tags=["chat"])
 async def chat(request: ChatRequest) -> ChatResponse:
     try:
-        reply = await generate_reply([message.model_dump() for message in request.messages])
+        messages, _ = fit_context([message.model_dump() for message in request.messages])
+        reply = await generate_reply(messages)
     except AIError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message)
     return ChatResponse(reply=reply)
@@ -80,8 +81,9 @@ def ndjson_line(data: dict) -> str:
     return json.dumps(data, ensure_ascii=False) + "\n"
 
 
-async def ndjson(first: str, pieces: AsyncGenerator[str, None]) -> AsyncGenerator[str, None]:
+async def ndjson(context: dict, first: str, pieces: AsyncGenerator[str, None]) -> AsyncGenerator[str, None]:
     try:
+        yield ndjson_line(context)
         yield ndjson_line({"text": first})
         async for text in pieces:
             yield ndjson_line({"text": text})
@@ -95,13 +97,20 @@ async def ndjson(first: str, pieces: AsyncGenerator[str, None]) -> AsyncGenerato
 
 @app.post("/chat/stream", tags=["chat"])
 async def chat_stream(request: ChatRequest) -> StreamingResponse:
-    """Stream the reply as NDJSON: {"text": ...} lines, then {"done": true} or {"error": ...}."""
-    pieces = stream_reply([message.model_dump() for message in request.messages])
+    """Stream the reply as NDJSON.
+
+    First {"context_messages": n, "context_shortened": bool}: how many of the newest messages the model sees,
+    and whether the oldest of those was shortened to fit. Older messages are left out.
+    Then {"text": ...} lines, and finally {"done": true} or {"error": ...}.
+    """
     # Wait for the first piece, so a missing model or an unreachable Ollama still gives a normal HTTP error.
     try:
+        messages, shortened = fit_context([message.model_dump() for message in request.messages])
+        pieces = stream_reply(messages)
         first = await anext(pieces)
     except StopAsyncIteration:
         raise HTTPException(status_code=502, detail="The AI model returned an empty reply. Please try again.")
     except AIError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message)
-    return StreamingResponse(ndjson(first, pieces), media_type="application/x-ndjson")
+    context = {"context_messages": len(messages), "context_shortened": shortened}
+    return StreamingResponse(ndjson(context, first, pieces), media_type="application/x-ndjson")

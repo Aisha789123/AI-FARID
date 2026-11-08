@@ -13,18 +13,26 @@ type ChatMessage = {
 };
 
 type StreamLine = {
+  context_messages?: number;
+  context_shortened?: boolean;
   text?: string;
   done?: boolean;
   error?: string;
 };
 
-// Streams the reply and calls onText for every piece. Resolves only when the reply is complete;
-// a stream that ends without {"done": true} was cut off and throws.
+// What the model saw: the newest messages that fit in its context, the oldest of them possibly shortened.
+export type Context = {
+  messages: number;
+  shortened: boolean;
+};
+
+// Streams the reply and calls onText for every piece. Resolves only when the reply is complete.
+// A stream that ends without {"done": true} was cut off and throws.
 export async function streamMessage(
   messages: ChatMessage[],
   signal: AbortSignal,
   onText: (text: string) => void,
-): Promise<void> {
+): Promise<Context> {
   // A very long saved reply is shortened, so the chat can continue.
   const recent = messages
     .slice(-maxMessages)
@@ -55,6 +63,7 @@ export async function streamMessage(
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
+  const context: Context = { messages: recent.length, shortened: false };
 
   while (true) {
     let chunk: ReadableStreamReadResult<Uint8Array>;
@@ -75,10 +84,14 @@ export async function streamMessage(
       if (!line.trim()) continue;
       const data = parse(line);
       if (data.error) throw new Error(data.error);
+      if (data.context_messages) {
+        context.messages = data.context_messages;
+        context.shortened = data.context_shortened === true;
+      }
       if (data.text) onText(data.text);
       if (data.done) {
         reader.cancel().catch(() => {});
-        return;
+        return context;
       }
     }
 
