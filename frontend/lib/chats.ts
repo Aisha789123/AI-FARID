@@ -3,6 +3,8 @@ import { useSyncExternalStore } from "react";
 export type Message = {
   role: "user" | "assistant";
   text: string;
+  // Set on a reply the user stopped. Older saved messages don't have it.
+  stopped?: boolean;
 };
 
 export type Chat = {
@@ -15,9 +17,12 @@ export type Chat = {
 type State = {
   chats: Chat[];
   error: string | null;
+  // The chat that was open when the page was last left or reloaded.
+  lastId: string | null;
 };
 
 const key = "ai-farid:chats";
+const activeKey = "ai-farid:active";
 const maxTitle = 40;
 const maxRename = 80;
 
@@ -34,12 +39,15 @@ function isChat(value: unknown): value is Chat {
     typeof chat.updatedAt === "number" &&
     Array.isArray(chat.messages) &&
     chat.messages.every(
-      (message) => (message?.role === "user" || message?.role === "assistant") && typeof message.text === "string",
+      (message) =>
+        (message?.role === "user" || message?.role === "assistant") &&
+        typeof message.text === "string" &&
+        (message.stopped === undefined || typeof message.stopped === "boolean"),
     )
   );
 }
 
-function load(): State {
+function load(): Omit<State, "lastId"> {
   let raw: string | null;
   try {
     raw = localStorage.getItem(key);
@@ -56,6 +64,25 @@ function load(): State {
   }
 }
 
+function loadLastId(): string | null {
+  try {
+    return localStorage.getItem(activeKey);
+  } catch {
+    return null;
+  }
+}
+
+// Each tab saves the chat it opens, so a reload opens the chat that was opened last in any tab.
+// Other tabs are not switched while they are open.
+export function saveLastId(id: string | null) {
+  try {
+    if (id) localStorage.setItem(activeKey, id);
+    else localStorage.removeItem(activeKey);
+  } catch {
+    // Without storage the chat simply isn't reopened after a reload.
+  }
+}
+
 function save(chats: Chat[]) {
   let error: string | null = null;
   try {
@@ -66,12 +93,13 @@ function save(chats: Chat[]) {
         ? "Browser storage is full. Delete old chats to keep saving new messages."
         : "Chats can't be saved because browser storage is disabled.";
   }
-  state = { chats, error };
+  state = { chats, error, lastId: state?.lastId ?? null };
   listeners.forEach((listener) => listener());
 }
 
 function getSnapshot(): State {
-  state ??= load();
+  // The last chat is read only once, at start-up; after that the page keeps track of the open chat itself.
+  state ??= { ...load(), lastId: loadLastId() };
   return state;
 }
 
@@ -82,7 +110,7 @@ function current(): Chat[] {
 // Another tab changed the chats: show its version instead of overwriting it later.
 function handleStorage(event: StorageEvent) {
   if (event.key !== key) return;
-  state = load();
+  state = { ...load(), lastId: state?.lastId ?? null };
   listeners.forEach((listener) => listener());
 }
 

@@ -2,14 +2,21 @@
 
 import Image from "next/image";
 import { Suspense, useEffect, useRef, useState } from "react";
-import { sendMessage } from "@/lib/api";
-import { addMessage, createChat, deleteChat, renameChat, useChats, type Message } from "@/lib/chats";
+import { streamMessage } from "@/lib/api";
+import { addMessage, createChat, deleteChat, renameChat, saveLastId, useChats, type Message } from "@/lib/chats";
 import Composer from "./composer";
 import CopyButton from "./copy-button";
 import Markdown from "./markdown";
 import Sidebar from "./sidebar";
 
 const noMessages: Message[] = [];
+
+// Tells a stop by the user apart from other cancels (switching chats) and from network errors.
+const stopReason = "stopped by user";
+
+function stopped(controller: AbortController) {
+  return controller.signal.reason === stopReason;
+}
 
 const suggestions = [
   "Explain a difficult concept simply",
@@ -20,18 +27,30 @@ const suggestions = [
 export default function Chat() {
   const store = useChats();
   const chats = store?.chats ?? [];
-  const [activeId, setActiveId] = useState<string | null>(null);
+  // undefined until the user picks a chat; until then the chat that was open before a reload is shown.
+  // Taken from the store, so the first render matches the server (store is null during hydration).
+  const [pickedId, setPickedId] = useState<string | null>();
+  const activeId = pickedId === undefined ? (store?.lastId ?? null) : pickedId;
   const active = chats.find((chat) => chat.id === activeId);
   const messages = active?.messages ?? noMessages;
   const [busy, setBusy] = useState(false);
+  // The reply while it streams in; null until the first piece arrives.
+  const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const request = useRef<AbortController | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
+  // Only follow new text while the user is at the bottom, not while they scroll up to read.
+  const atBottom = useRef(true);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    if (atBottom.current) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, busy, error]);
+
+  useEffect(() => {
+    if (atBottom.current) bottomRef.current?.scrollIntoView();
+  }, [draft]);
 
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
@@ -60,27 +79,59 @@ export default function Chat() {
     }
     setError(null);
     setBusy(true);
+    atBottom.current = true;
+
+    let reply = "";
+    let timer: number | undefined;
+    // Pieces arrive many times per second; showing them about every 100 ms saves renders.
+    function show() {
+      timer = undefined;
+      if (request.current === controller) setDraft(reply);
+    }
 
     try {
-      const reply = await sendMessage(history, controller.signal);
+      await streamMessage(history, controller.signal, (text) => {
+        reply += text;
+        timer ??= window.setTimeout(show, 100);
+      });
       // The reply belongs to the chat it was asked in, and is dropped if that request was cancelled.
-      if (!controller.signal.aborted) addMessage(chatId, { role: "assistant", text: reply });
+      if (controller.signal.aborted && !stopped(controller)) return;
+      if (reply.trim()) addMessage(chatId, { role: "assistant", text: reply.trim() });
+      else setError("The AI model returned an empty reply. Please try again.");
     } catch (err) {
-      if (!controller.signal.aborted) {
+      if (stopped(controller)) {
+        // Stopped by the user: keep what was written so far, unless nothing was.
+        if (reply.trim()) addMessage(chatId, { role: "assistant", text: reply.trim(), stopped: true });
+      } else if (!controller.signal.aborted) {
+        // A broken reply is never saved; the question stays and can be asked again.
         setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
       }
     } finally {
+      window.clearTimeout(timer);
       if (request.current === controller) {
         request.current = null;
         setBusy(false);
+        setDraft(null);
       }
     }
+  }
+
+  // Remembered, so a reload opens the same chat (or the welcome screen after New Chat).
+  function setActiveId(id: string | null) {
+    setPickedId(id);
+    saveLastId(id);
+  }
+
+  // The request is cleaned up in send(), so a new message can't be sent before the stopped reply is saved.
+  function stop() {
+    request.current?.abort(stopReason);
   }
 
   function cancel() {
     request.current?.abort();
     request.current = null;
     setBusy(false);
+    setDraft(null);
     setError(null);
   }
 
@@ -89,14 +140,21 @@ export default function Chat() {
     cancel();
     setActiveId(null);
     setMenuOpen(false);
+    atBottom.current = true;
   }
 
   function openChat(id: string) {
     if (id !== activeId) {
       cancel();
       setActiveId(id);
+      atBottom.current = true;
     }
     setMenuOpen(false);
+  }
+
+  function handleScroll() {
+    const view = scrollRef.current;
+    if (view) atBottom.current = view.scrollHeight - view.scrollTop - view.clientHeight < 80;
   }
 
   function removeChat(id: string) {
@@ -145,37 +203,50 @@ export default function Chat() {
           </button>
         </header>
 
-        <div className="flex-1 overflow-y-auto">
+        <div ref={scrollRef} onScroll={handleScroll} className="flex-1 overflow-y-auto">
           {messages.length === 0 ? (
             <Welcome onPick={send} />
           ) : (
             <ul className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-8 sm:px-6">
               {messages.map((message, index) =>
                 message.role === "user" ? (
-                  <li
-                    key={index}
-                    className="max-w-[85%] self-end whitespace-pre-wrap break-words rounded-2xl bg-surface px-4 py-2.5 leading-7"
-                  >
-                    {message.text}
+                  <li key={index} className="flex max-w-[85%] flex-col items-end self-end">
+                    <p className="max-w-full whitespace-pre-wrap break-words rounded-2xl bg-surface px-4 py-2.5 leading-7">
+                      {message.text}
+                    </p>
+                    <div className="mt-1 -mr-2">
+                      <CopyButton text={message.text} label="Copy message" />
+                    </div>
                   </li>
                 ) : (
                   <li key={index} className="flex gap-4">
                     <Avatar />
                     <div className="min-w-0 flex-1 pt-0.5">
                       <Markdown text={message.text} />
-                      <div className="mt-2 -ml-2">
+                      <div className="mt-2 -ml-2 flex items-center gap-2">
                         <CopyButton text={message.text} label="Copy response" />
+                        {message.stopped && (
+                          <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">Stopped</span>
+                        )}
                       </div>
                     </div>
                   </li>
                 ),
               )}
-              {busy && (
-                <li className="flex gap-4" aria-live="polite">
-                  <Avatar />
-                  <p className="animate-pulse pt-0.5 leading-7 text-muted">Thinking…</p>
-                </li>
-              )}
+              {busy &&
+                (draft === null ? (
+                  <li className="flex gap-4" aria-live="polite">
+                    <Avatar />
+                    <p className="animate-pulse pt-0.5 leading-7 text-muted">Thinking…</p>
+                  </li>
+                ) : (
+                  <li className="flex gap-4" aria-busy="true">
+                    <Avatar />
+                    <div className="min-w-0 flex-1 pt-0.5">
+                      <Markdown text={draft} />
+                    </div>
+                  </li>
+                ))}
               {error && (
                 <li role="alert" className="rounded-2xl border border-line px-4 py-3 text-sm leading-6 text-muted">
                   {error}
@@ -192,7 +263,7 @@ export default function Chat() {
           </p>
         )}
         <Suspense>
-          <Composer onSend={send} busy={busy} />
+          <Composer onSend={send} onStop={stop} busy={busy} />
         </Suspense>
       </main>
     </div>

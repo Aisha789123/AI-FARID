@@ -1,14 +1,16 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { maxUserLength } from "@/lib/api";
 
 type Props = {
   onSend: (text: string) => void;
+  onStop: () => void;
   busy: boolean;
 };
 
-export default function Composer({ onSend, busy }: Props) {
+export default function Composer({ onSend, onStop, busy }: Props) {
   // Links like /chat?q=... prefill the message without sending it.
-  const question = useSearchParams().get("q")?.slice(0, 4000) ?? "";
+  const question = useSearchParams().get("q")?.slice(0, maxUserLength) ?? "";
   const [input, setInput] = useState(question);
   const field = useRef<HTMLTextAreaElement>(null);
   const canSend = input.trim() !== "" && !busy;
@@ -49,18 +51,32 @@ export default function Composer({ onSend, busy }: Props) {
           placeholder="Message A.I. FARID"
           aria-label="Message"
           rows={1}
+          maxLength={maxUserLength}
           className="field-sizing-content max-h-48 min-h-10 flex-1 resize-none bg-transparent px-3 py-2 leading-6 outline-none placeholder:text-muted"
         />
-        <button
-          type="submit"
-          disabled={!canSend}
-          aria-label="Send message"
-          className="flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-85 disabled:opacity-25"
-        >
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" className="size-4">
-            <path d="M8 13V3M4 7l4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </button>
+        {busy ? (
+          <button
+            type="button"
+            onClick={onStop}
+            aria-label="Stop generating"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-85"
+          >
+            <svg viewBox="0 0 16 16" fill="currentColor" className="size-3.5" aria-hidden>
+              <rect x="3" y="3" width="10" height="10" rx="2" />
+            </svg>
+          </button>
+        ) : (
+          <button
+            type="submit"
+            disabled={!canSend}
+            aria-label="Send message"
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-foreground text-background transition-opacity hover:opacity-85 disabled:opacity-25"
+          >
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" className="size-4">
+              <path d="M8 13V3M4 7l4-4 4 4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </button>
+        )}
       </div>
       <p className="mt-2 hidden text-center text-xs text-muted sm:block">
         Enter to send · Shift + Enter for a new line
