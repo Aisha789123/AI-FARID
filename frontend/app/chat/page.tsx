@@ -43,11 +43,17 @@ export default function Chat() {
   // The chat whose last reply was written without all earlier messages, because they didn't fit.
   const [trimmedId, setTrimmedId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const request = useRef<AbortController | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   // Only follow new text while the user is at the bottom, not while they scroll up to read.
   const atBottom = useRef(true);
+
+  useEffect(() => {
+    // Another tab may delete the active chat while its reply is streaming here.
+    if (store && activeId && !active) request.current?.abort();
+  }, [store, activeId, active]);
 
   useEffect(() => {
     if (atBottom.current) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -59,11 +65,11 @@ export default function Chat() {
 
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setMenuOpen(false);
+      if (event.key === "Escape" && !event.isComposing && menuOpen) closeMenu();
     }
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, []);
+  }, [menuOpen]);
 
   async function send(text: string) {
     // A ref instead of `busy` state, so two quick clicks can't both get through before a re-render.
@@ -141,11 +147,16 @@ export default function Chat() {
     setError(null);
   }
 
+  function closeMenu() {
+    setMenuOpen(false);
+    menuButton.current?.focus();
+  }
+
   // The chat is only created and saved once the first message is sent.
   function newChat() {
     cancel();
     setActiveId(null);
-    setMenuOpen(false);
+    if (menuOpen) closeMenu();
     atBottom.current = true;
   }
 
@@ -155,7 +166,7 @@ export default function Chat() {
       setActiveId(id);
       atBottom.current = true;
     }
-    setMenuOpen(false);
+    if (menuOpen) closeMenu();
   }
 
   function handleScroll() {
@@ -177,7 +188,7 @@ export default function Chat() {
         open={menuOpen}
         chats={chats}
         activeId={active?.id ?? null}
-        onClose={() => setMenuOpen(false)}
+        onClose={closeMenu}
         onNewChat={newChat}
         onOpenChat={openChat}
         onRename={renameChat}
@@ -187,9 +198,12 @@ export default function Chat() {
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-16 shrink-0 items-center justify-between border-b border-line px-4 md:hidden">
           <button
+            ref={menuButton}
             type="button"
             onClick={() => setMenuOpen(true)}
             aria-label="Open menu"
+            aria-expanded={menuOpen}
+            aria-controls="chat-sidebar"
             className="rounded-lg p-2 text-muted hover:bg-surface hover:text-foreground"
           >
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-5">

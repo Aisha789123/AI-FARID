@@ -46,7 +46,7 @@ export default function DeleteDialog({ chat, onCancel, onConfirm }: Props) {
         Delete chat?
       </h2>
       <p id="delete-text" className="mt-2 text-sm leading-6 text-muted">
-        <span className="break-words font-medium text-foreground">“{chat?.title}”</span> will be permanently
+        <bdi className="break-words font-medium text-foreground">“{chat?.title}”</bdi> will be permanently
         deleted from this browser.
       </p>
       <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

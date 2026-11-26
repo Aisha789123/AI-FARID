@@ -184,3 +184,161 @@ test("a reply that was cut off is saved with its status", async () => {
   renameChat("a", "Herladen");
   assert.equal(JSON.parse(storage.getItem(key))[0].messages.at(-1).truncated, true);
 });
+
+const user = (text) => ({ role: "user", text });
+const savedChat = (id) => JSON.parse(storage.getItem(key)).find((chat) => chat.id === id);
+
+test("titles extract topics in Dutch, English and Urdu", async () => {
+  const { makeTitle } = await loadChats();
+  assert.equal(makeTitle("Hallo! Kun je een formele e-mail schrijven?"), "Een formele e-mail schrijven");
+  assert.equal(makeTitle("How do I reverse a list in Python?"), "Reverse a list in Python");
+  assert.equal(makeTitle("السلام علیکم، پاکستان کا دارالحکومت کون سا ہے؟"), "پاکستان کا دارالحکومت");
+});
+
+test("greetings, vague requests and unusual input get safe fallback titles", async () => {
+  const { makeTitle } = await loadChats();
+  for (const text of ["", " 🤔 !!! ", "Hey there!", "Can you help me?", "I have a coding question.", "Hi! I have a question. Can you help me?"]) {
+    assert.equal(makeTitle(text), "New chat");
+  }
+  assert.equal(makeTitle("Hoi! Ik heb een vraag."), "Nieuw gesprek");
+  assert.equal(makeTitle("سلام! میری مدد کریں۔"), "نئی گفتگو");
+  assert.equal(makeTitle("Hi! I have a question. How do I format dates?"), "Format dates");
+});
+
+test("titles skip pasted code and bound long text at word or grapheme boundaries", async () => {
+  const { makeTitle } = await loadChats();
+  const code = ["```python", "def reverse(items):", "    return items[::-1]", "```"].join("\n");
+  assert.equal(makeTitle(code), "Code discussion");
+  assert.equal(makeTitle("const items = [1, 2];\nitems.reverse();"), "Code discussion");
+  assert.equal(makeTitle(code + "\nCan you explain Python list slicing?"), "Explain Python list slicing");
+  assert.equal(makeTitle("Explain asynchronous programming patterns for frontend developers " + "detail ".repeat(400)),
+    "Explain asynchronous programming patterns");
+  const letter = "𐐨";
+  const title = makeTitle(letter.repeat(100));
+  assert.equal(Array.from(title).length, 48);
+  assert.equal(title.isWellFormed(), true);
+});
+
+test("a provisional title improves on the first meaningful user message after reload", async () => {
+  storage = fakeStorage([]);
+  const { createChat } = await loadChats();
+  const id = createChat(user("Hoi"));
+  const { addMessage } = await loadChats();
+  addMessage(id, { role: "assistant", text: "Hier is een reactie", stopped: true });
+  addMessage(id, user("Ik heb een vraag"));
+  assert.equal(savedChat(id).title, "Nieuw gesprek");
+  addMessage(id, user("Hoe kan ik Python-lijsten sorteren?"));
+  addMessage(id, user("Ook een andere vraag"));
+  assert.equal(savedChat(id).title, "Python-lijsten sorteren");
+});
+
+test("a manual rename protects a provisional title, even if the user keeps the displayed text", async () => {
+  storage = fakeStorage([]);
+  const { createChat, renameChat } = await loadChats();
+  const id = createChat(user("Hello"));
+  renameChat(id, "New chat");
+  const { addMessage } = await loadChats();
+  addMessage(id, user("Explain Python list slicing"));
+  assert.equal(savedChat(id).title, "New chat");
+});
+
+test("legacy records retain titles and remain unpinned by default", async () => {
+  const old = { ...chat("old", user("Hi")), title: "My old title" };
+  storage = fakeStorage([old]);
+  const { addMessage, groupChats } = await loadChats();
+  addMessage(old.id, user("Explain async JavaScript"));
+  const saved = savedChat(old.id);
+  assert.equal(saved.title, old.title);
+  assert.equal(saved.pinned, undefined);
+  assert.notEqual(groupChats([saved], new Date(saved.updatedAt))[0][0], "Pinned");
+});
+
+test("pin and unpin persist after reload without changing recency or other fields", async () => {
+  const old = chat("old", ask);
+  storage = fakeStorage([old]);
+  const { setChatPinned } = await loadChats();
+  setChatPinned(old.id, true);
+  assert.deepEqual(savedChat(old.id), { ...old, pinned: true });
+  const reopened = await loadChats();
+  assert.equal(reopened.groupChats([savedChat(old.id)], new Date(old.updatedAt))[0][0], "Pinned");
+  reopened.setChatPinned(old.id, false);
+  assert.deepEqual(savedChat(old.id), { ...old, pinned: false });
+});
+
+test("late replies keep cross-tab pins and renames and never recreate a deleted chat", async () => {
+  storage = fakeStorage([]);
+  const first = await loadChats();
+  const second = await loadChats();
+  const id = first.createChat(user("Hello"));
+  second.renameChat(id, "My manual title");
+  second.setChatPinned(id, true);
+  // These writes run before the first tab receives any storage events.
+  first.addMessage(id, { role: "assistant", text: "Hi there" });
+  first.addMessage(id, user("Explain timezone conversions"));
+  assert.equal(savedChat(id).title, "My manual title");
+  assert.equal(savedChat(id).pinned, true);
+  assert.equal(savedChat(id).messages.length, 3);
+  second.deleteChat(id);
+  first.addMessage(id, { role: "assistant", text: "Late reply" });
+  assert.equal(savedChat(id), undefined);
+});
+
+test("storage failure keeps in-memory chats available for later edits", async () => {
+  storage = fakeStorage([]);
+  const setItem = storage.setItem;
+  storage.setItem = () => { throw new DOMException("Full", "QuotaExceededError"); };
+  const { createChat, renameChat, addMessage } = await loadChats();
+  const id = createChat(user("Hi"));
+  renameChat(id, "Recovered title");
+  storage.setItem = setItem;
+  addMessage(id, user("Explain timezones"));
+  assert.equal(savedChat(id).title, "Recovered title");
+  assert.equal(savedChat(id).messages.length, 2);
+});
+
+test("search matches title and message terms without modifying the inputs", async () => {
+  const { searchChats } = await loadChats();
+  const entries = [
+    { ...chat("a", user("Cafe\u0301\nmeeting")), title: "Planning", pinned: true },
+    chat("b", user("پاکستان کا دارالحکومت")),
+    chat("c", ask, { role: "assistant", text: "TypeScript example" }),
+  ];
+  const before = structuredClone(entries);
+  assert.deepEqual(searchChats(entries, " CAFÉ planning ").map(({ id }) => id), ["a"]);
+  assert.deepEqual(searchChats(entries, "دارالحکومت").map(({ id }) => id), ["b"]);
+  assert.deepEqual(searchChats(entries, "typescript").map(({ id }) => id), ["c"]);
+  assert.deepEqual(searchChats(entries, "missing"), []);
+  assert.deepEqual(searchChats(entries, " "), before);
+  assert.deepEqual(entries, before);
+});
+
+test("the same chats move between recency groups when the supplied local date changes", async () => {
+  const { groupChats } = await loadChats();
+  const midnight = new Date(2026, 2, 29);
+  const latest = { ...chat("latest"), updatedAt: new Date(2026, 2, 28, 23, 59).getTime() };
+  const before = new Date(midnight.getTime() - 1);
+  const nextDay = new Date(2026, 2, 30);
+
+  assert.equal(groupChats([latest], before)[0][0], "Today");
+  assert.equal(groupChats([latest], midnight)[0][0], "Yesterday");
+  assert.equal(groupChats([latest], nextDay)[0][0], "Last 7 days");
+});
+
+test("date groups use local calendar days, pinned first, newest first within each group", async () => {
+  const { groupChats } = await loadChats();
+  const now = new Date(2026, 10, 26, 0, 15);
+  const entry = (id, daysAgo, hour = 0, pinned = false) => ({
+    ...chat(id), updatedAt: new Date(2026, 10, 26 - daysAgo, hour).getTime(), pinned,
+  });
+  const entries = [
+    entry("old", 30), entry("week", 6), entry("early", 0), entry("month", 29),
+    entry("yesterday", 1, 23), entry("pin", 90, 0, true),
+    { ...entry("latest", 0), updatedAt: now.getTime() },
+  ];
+  const before = structuredClone(entries);
+  assert.deepEqual(groupChats(entries, now).map(([label, chats]) => [label, chats.map(({ id }) => id)]), [
+    ["Pinned", ["pin"]], ["Today", ["latest", "early"]], ["Yesterday", ["yesterday"]],
+    ["Last 7 days", ["week"]], ["Last 30 days", ["month"]], ["Older", ["old"]],
+  ]);
+  assert.deepEqual(entries, before);
+});

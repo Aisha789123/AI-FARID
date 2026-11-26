@@ -1,7 +1,33 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import Brand from "@/components/brand";
-import type { Chat } from "@/lib/chats";
+import { groupChats, searchChats, setChatPinned, type Chat } from "@/lib/chats";
 import DeleteDialog from "./delete-dialog";
+
+function localDay() {
+  return new Date().setHours(0, 0, 0, 0);
+}
+
+const prerenderDay = () => null;
+
+function subscribeToLocalDay(onChange: () => void) {
+  let timer: number;
+
+  function refresh() {
+    window.clearTimeout(timer);
+    const nextMidnight = new Date().setHours(24, 0, 0, 0);
+    timer = window.setTimeout(refresh, Math.max(1, nextMidnight - Date.now()));
+    onChange();
+  }
+
+  refresh();
+  window.addEventListener("focus", refresh);
+  document.addEventListener("visibilitychange", refresh);
+  return () => {
+    window.clearTimeout(timer);
+    window.removeEventListener("focus", refresh);
+    document.removeEventListener("visibilitychange", refresh);
+  };
+}
 
 type Props = {
   open: boolean;
@@ -16,13 +42,24 @@ type Props = {
 
 export default function Sidebar({ open, chats, activeId, onClose, onNewChat, onOpenChat, onRename, onDelete }: Props) {
   const [deleting, setDeleting] = useState<Chat | null>(null);
+  const [query, setQuery] = useState("");
+  const [actionsId, setActionsId] = useState<string | null>(null);
   const newChatButton = useRef<HTMLButtonElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const results = useMemo(() => searchChats(chats, query), [chats, query]);
+  // The static shell and first hydration pass have no browser-local date.
+  const day = useSyncExternalStore(subscribeToLocalDay, localDay, prerenderDay);
+  const groups = useMemo(() => day === null ? [] : groupChats(results, new Date(day)), [day, results]);
+
+  useEffect(() => {
+    if (open) closeButton.current?.focus();
+  }, [open]);
 
   function confirmDelete() {
     if (!deleting) return;
     onDelete(deleting.id);
     setDeleting(null);
-    // The focused delete button is gone now; move focus somewhere useful.
     requestAnimationFrame(() => newChatButton.current?.focus());
   }
 
@@ -32,13 +69,16 @@ export default function Sidebar({ open, chats, activeId, onClose, onNewChat, onO
         <div onClick={onClose} className="fixed inset-0 z-20 bg-black/40 md:hidden" aria-hidden />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-30 flex w-72 flex-col border-r border-line bg-panel transition-transform duration-200 md:static md:w-64 md:translate-x-0 ${
-          open ? "translate-x-0" : "-translate-x-full"
+        id="chat-sidebar"
+        aria-label="Chat sidebar"
+        className={`fixed inset-y-0 left-0 z-30 flex w-72 max-w-full flex-col border-r border-line bg-panel transition-transform duration-200 md:visible md:static md:w-64 md:translate-x-0 ${
+          open ? "visible translate-x-0" : "invisible -translate-x-full"
         }`}
       >
         <div className="flex h-16 shrink-0 items-center justify-between px-5">
           <Brand />
           <button
+            ref={closeButton}
             type="button"
             onClick={onClose}
             aria-label="Close menu"
@@ -62,25 +102,54 @@ export default function Sidebar({ open, chats, activeId, onClose, onNewChat, onO
             </svg>
             New Chat
           </button>
+          <input
+            ref={searchInput}
+            type="search"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.currentTarget.value);
+              setActionsId(null);
+            }}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape" || !query || event.nativeEvent.isComposing) return;
+              event.stopPropagation();
+              event.preventDefault();
+              setQuery("");
+            }}
+            placeholder="Search chats"
+            aria-label="Search chats by title or message"
+            dir="auto"
+            className="mt-3 w-full rounded-lg border border-line bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
+          />
         </div>
 
-        <nav aria-label="Chats" className="mt-6 min-h-0 flex-1 overflow-y-auto px-3">
-          {chats.length > 0 && (
-            <>
-              <h2 className="px-3 pb-2 text-xs font-medium text-muted">Chats</h2>
-              <ul className="flex flex-col gap-0.5 pb-3">
-                {chats.map((chat) => (
+        <nav aria-label="Chats" className="mt-3 min-h-0 flex-1 overflow-y-auto px-3">
+          {results.length === 0 ? (
+            <p role="status" className="px-3 py-2 text-sm text-muted">
+              {chats.length ? "No chats match your search." : "No chats yet. Start a new chat to begin."}
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-0.5 pb-3">
+              {/* Keep rows under the same parent when they change groups, so focus and edits survive moves. */}
+              {groups.flatMap(([label, entries]) => [
+                <li key={`group:${label}`}>
+                  <h2 className="px-3 pb-1 pt-3 text-xs font-medium text-muted">{label}</h2>
+                </li>,
+                ...entries.map((chat) => (
                   <ChatItem
-                    key={chat.id}
+                    key={`chat:${chat.id}`}
                     chat={chat}
                     active={chat.id === activeId}
+                    actionsOpen={actionsId === chat.id}
+                    onToggleActions={(show) => setActionsId((id) => show ? chat.id : id === chat.id ? null : id)}
                     onOpen={onOpenChat}
                     onRename={onRename}
                     onDelete={setDeleting}
+                    focusSearch={() => searchInput.current?.focus()}
                   />
-                ))}
-              </ul>
-            </>
+                )),
+              ])}
+            </ul>
           )}
         </nav>
 
@@ -97,29 +166,40 @@ export default function Sidebar({ open, chats, activeId, onClose, onNewChat, onO
 type ItemProps = {
   chat: Chat;
   active: boolean;
+  actionsOpen: boolean;
+  onToggleActions: (show: boolean) => void;
   onOpen: (id: string) => void;
   onRename: (id: string, title: string) => void;
   onDelete: (chat: Chat) => void;
+  focusSearch: () => void;
 };
 
-function ChatItem({ chat, active, onOpen, onRename, onDelete }: ItemProps) {
-  const [editing, setEditing] = useState(false);
-  const renameButton = useRef<HTMLButtonElement>(null);
+const actionStyle = "block w-full rounded-md px-2 py-1.5 text-start hover:bg-surface focus-visible:bg-surface";
 
-  function finish(title: string) {
-    onRename(chat.id, title);
+function ChatItem({ chat, active, actionsOpen, onToggleActions, onOpen, onRename, onDelete, focusSearch }: ItemProps) {
+  const [editing, setEditing] = useState(false);
+  const actionsButton = useRef<HTMLButtonElement>(null);
+  const actionsPanel = useId();
+
+  function finish(title?: string, restoreFocus = false) {
+    if (title !== undefined) onRename(chat.id, title);
     setEditing(false);
+    if (restoreFocus) requestAnimationFrame(() => {
+      if (actionsButton.current) actionsButton.current.focus();
+      else focusSearch();
+    });
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+  function handleRenameKey(event: KeyboardEvent<HTMLInputElement>) {
     if (event.nativeEvent.isComposing || (event.key !== "Enter" && event.key !== "Escape")) return;
     event.preventDefault();
-    // Keeps the page's Escape handler from also closing the mobile menu.
     event.stopPropagation();
-    // Restoring the old title first turns the blur that follows into a no-op.
-    if (event.key === "Escape") event.currentTarget.value = chat.title;
-    finish(event.currentTarget.value);
-    requestAnimationFrame(() => renameButton.current?.focus());
+    finish(event.key === "Enter" ? event.currentTarget.value : undefined, true);
+  }
+
+  function closeActions() {
+    actionsButton.current?.focus();
+    onToggleActions(false);
   }
 
   if (editing) {
@@ -128,10 +208,10 @@ function ChatItem({ chat, active, onOpen, onRename, onDelete }: ItemProps) {
         <input
           autoFocus
           defaultValue={chat.title}
-          maxLength={80}
+          dir="auto"
           aria-label="Chat name"
           onFocus={(event) => event.currentTarget.select()}
-          onKeyDown={handleKeyDown}
+          onKeyDown={handleRenameKey}
           onBlur={(event) => finish(event.currentTarget.value)}
           className="w-full rounded-lg border border-muted bg-background px-3 py-2 text-sm outline-none"
         />
@@ -141,41 +221,65 @@ function ChatItem({ chat, active, onOpen, onRename, onDelete }: ItemProps) {
 
   return (
     <li
-      className={`group flex items-center rounded-lg transition-colors ${
-        active ? "bg-surface" : "hover:bg-surface/70"
-      }`}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) onToggleActions(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !actionsOpen) return;
+        event.stopPropagation();
+        closeActions();
+      }}
+      className={`rounded-lg transition-colors ${active ? "bg-surface" : "hover:bg-surface/70"}`}
     >
-      <button
-        type="button"
-        onClick={() => onOpen(chat.id)}
-        aria-current={active ? "page" : undefined}
-        title={chat.title}
-        className={`min-w-0 flex-1 truncate px-3 py-2 text-left text-sm ${active ? "font-medium" : "text-foreground/80"}`}
-      >
-        {chat.title}
-      </button>
-      {/* Always visible on touch screens; on devices with a mouse only on hover or keyboard focus. */}
-      <div className="flex shrink-0 pr-1 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within:opacity-100 [@media(hover:hover)]:group-hover:opacity-100">
+      <div className="flex items-center pe-1">
         <button
-          ref={renameButton}
           type="button"
-          onClick={() => setEditing(true)}
-          aria-label={`Rename chat: ${chat.title}`}
-          className="rounded-md p-1.5 text-muted hover:bg-background hover:text-foreground"
+          onClick={() => {
+            onToggleActions(false);
+            onOpen(chat.id);
+          }}
+          aria-current={active ? "page" : undefined}
+          title={chat.title}
+          className={`min-w-0 flex-1 truncate px-3 py-2 text-start text-sm ${active ? "font-medium" : "text-foreground/80"}`}
         >
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-3.5">
-            <path d="M10.5 3l2.5 2.5L6 12.5H3.5V10L10.5 3z" strokeLinejoin="round" />
-          </svg>
+          <bdi>{chat.title}</bdi>
         </button>
         <button
+          ref={actionsButton}
           type="button"
-          onClick={() => onDelete(chat)}
-          aria-label={`Delete chat: ${chat.title}`}
-          className="rounded-md p-1.5 text-muted hover:bg-background hover:text-foreground"
+          onClick={() => onToggleActions(!actionsOpen)}
+          aria-label={`Actions for ${chat.title}`}
+          aria-expanded={actionsOpen}
+          aria-controls={actionsPanel}
+          className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted hover:bg-background hover:text-foreground"
         >
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-3.5">
-            <path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5" strokeLinecap="round" strokeLinejoin="round" />
+          <svg aria-hidden="true" viewBox="0 0 16 16" fill="currentColor" className="size-4">
+            <circle cx="3" cy="8" r="1" />
+            <circle cx="8" cy="8" r="1" />
+            <circle cx="13" cy="8" r="1" />
           </svg>
+        </button>
+      </div>
+      <div id={actionsPanel} hidden={!actionsOpen} className="mx-2 mb-2 rounded-lg border border-line bg-background p-1 text-sm">
+        <button type="button" className={actionStyle} onClick={() => {
+          setChatPinned(chat.id, chat.pinned !== true);
+          onToggleActions(false);
+          // Moving the row to another group can blur its focused control.
+          requestAnimationFrame(() => actionsButton.current?.focus());
+        }}>
+          {chat.pinned === true ? "Unpin" : "Pin"}
+        </button>
+        <button type="button" className={actionStyle} onClick={() => {
+          onToggleActions(false);
+          setEditing(true);
+        }}>
+          Rename
+        </button>
+        <button type="button" className={actionStyle} onClick={() => {
+          closeActions();
+          onDelete(chat);
+        }}>
+          Delete
         </button>
       </div>
     </li>

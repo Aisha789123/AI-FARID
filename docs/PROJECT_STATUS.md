@@ -1,9 +1,9 @@
 # A.I. FARID — Projectstatus
 
-_Laatst bijgewerkt: 26 november 2026 (fase 1.11, stap 3B afgerond en gepusht; stap 3C: nulmeting uitgevoerd en
-voorlopig geanalyseerd; stap 3D: promptvergelijking afgerond, besluit: prompt A blijft; stap 3E en 3F afgerond: één
-datumregel aan de prompt toegevoegd en handmatig in de app getest (4 geslaagd, 2 gedeeltelijk); stap 3G uitgesteld;
-onafhankelijke validatie met de benchmark staat nog open; volgende fase: slimme chattitels en chatbeheer)_
+_Laatst bijgewerkt: 26 november 2026. Slimme chattitels en chatbeheer zijn afgerond na offline tests,
+handmatige browservalidatie en een geslaagde productiebuild door de projecteigenaar.
+Onafhankelijke benchmarkvalidatie van de datumregel uit fase 1.11 staat nog open.
+Stap 3G is uitgesteld._
 
 ## 1. Wat is A.I. FARID?
 
@@ -43,7 +43,7 @@ AI-FARID/
 │   │   └── chat/
 │   │       ├── page.tsx     Chatpagina: actief gesprek, versturen, loading, foutmeldingen
 │   │       ├── composer.tsx Invoerveld en verzendknop
-│   │       ├── sidebar.tsx  Sidebar: New Chat, gesprekkenlijst, hernoemen, verwijderen
+│   │       ├── sidebar.tsx  Sidebar: New Chat, zoeken, datumgroepen, vastzetten, hernoemen en verwijderen
 │   │       ├── delete-dialog.tsx  Bevestigingsdialoog voor verwijderen
 │   │       ├── markdown.tsx Markdown-weergave van AI-antwoorden, codeblokken
 │   │       └── copy-button.tsx    Kopieerknop (codeblok en volledig antwoord)
@@ -150,14 +150,18 @@ AI-FARID/
   foutmelding; de gedeeltelijke tekst wordt dan weggegooid en de vraag blijft staan.
 - **Chatgeschiedenis** (localStorage, sleutel `ai-farid:chats`):
   - Gesprekken worden automatisch bewaard en blijven na verversen of opnieuw openen beschikbaar.
-  - De sidebar toont alle gesprekken, het laatst gebruikte bovenaan. Klikken opent een gesprek met zijn eigen context.
+  - De sidebar toont vastgezette gesprekken bovenaan. De overige gesprekken staan per lokale datumgroep,
+    met het meest recent bijgewerkte gesprek bovenaan elke groep. Klikken opent een gesprek met zijn eigen context.
+  - Zoeken filtert op de titel en de tekst van gebruikers- en assistentberichten.
   - Het open gesprek wordt onthouden (sleutel `ai-farid:active`): na verversen opent hetzelfde gesprek. Na New Chat
     blijft het welkomstscherm staan, ook na verversen. Bestaat het onthouden gesprek niet meer, dan verschijnt het
     welkomstscherm. Elk tabblad slaat het gesprek op dat het opent; verversen opent het gesprek dat als laatste in een
     tabblad geopend is. Andere open tabbladen wisselen niet mee.
   - New Chat opent een leeg scherm; het gesprek wordt pas bij het eerste bericht aangemaakt (geen lege gesprekken).
-  - Titel: automatisch uit het eerste gebruikersbericht (maximaal ongeveer 40 tekens, afgekapt op een woord).
-  - Hernoemen in de lijst zelf (Enter slaat op, Escape annuleert). Verwijderen via een eigen bevestigingsdialoog
+  - Nieuwe titels gebruiken herkenbare woorden uit de vraag in het Nederlands, Engels of Urdu. Bij een vage
+    opening kan een latere gebruikersvraag de voorlopige titel vervangen. Hernoemde en bestaande titels blijven staan.
+  - Het actiemenu biedt vastzetten, losmaken, hernoemen en verwijderen. Hernoemen kan in de lijst zelf
+    (Enter of focus verlaten slaat op, Escape annuleert). Verwijderen gaat via een eigen bevestigingsdialoog
     (native `<dialog>`: focus blijft in de dialoog, Escape en klikken naast de dialoog annuleren;
     Escape sluit op mobiel alleen de dialoog, niet de sidebar).
   - Wisselen van gesprek, New Chat of het actieve gesprek verwijderen annuleert een lopend verzoek; dat
@@ -547,7 +551,7 @@ node --test tests/chat.test.mjs                # Node 22.18 of nieuwer (TypeScri
 - **Nog open:** onafhankelijke menselijke validatie van 3C en 3D (vooral Urdu door een moedertaalspreker) en een
   onafhankelijke benchmarkvalidatie van de nieuwe prompt.
 - **Stap 3G (verdere promptoptimalisatie en samplingexperimenten): uitgesteld.**
-- **Volgende fase:** slimme chattitels en chatbeheer (zie de backlog in hoofdstuk 8).
+- **Daarna:** slimme chattitels en chatbeheer (zie hieronder).
 
 ### Benchmark fase 1.9
 
@@ -566,7 +570,80 @@ technische uitleg, meerdere instructies). In een blinde vergelijking met `qwen2.
 spreektaal, e-mail, technische uitleg, Engels en code. Alleen bij de vraag met meerdere instructies volgde
 `qwen2.5:3b` de regels beter.
 
+### Slimme chattitels en chatbeheer (afgerond)
+
+- De titel wordt in de browser met vaste tekstregels afgeleid uit maximaal zes woorden en begrensd op 48
+  zichtbare tekens. De regels herkennen onder meer begroetingen, vage openingen, vraaginleidingen en veelvoorkomende
+  codepatronen. Bij een voorlopige titel wordt alleen een volgende gebruikersvraag beoordeeld. Er is geen
+  extra modelaanroep. De kwaliteit hangt af van de formulering. Informele spelling, gemengde talen en afwijkende
+  code kunnen een generieke of minder bruikbare titel opleveren.
+- De sidebar groepeert vastgezette gesprekken, vandaag, gisteren, de overige dagen van de laatste 7 en 30
+  kalenderdagen en oudere gesprekken. Zoeken is lokaal, hoofdletterongevoelig en zoekt op alle ingevoerde
+  termen in titel en berichten. De zoekopdracht wordt niet opgeslagen.
+- Optionele velden in de bestaande browseropslag houden bij of een titel voorlopig is en of het gesprek is
+  vastgezet. Oude records hoeven niet te worden gemigreerd. Hernoemen, vastzetten en antwoorden opslaan lezen
+  eerst de laatste beschikbare versie uit de opslag. Andere tabbladen blijven wijzigingen via het
+  bestaande opslag-event ontvangen. Bij exact gelijktijdige schrijfacties kan de laatste schrijfopdracht winnen,
+  omdat beide tabbladen dezelfde opslagwaarde vervangen.
+- Offline verificatie op 26 november 2026: 37 backendtests en 25 frontendtests geslaagd, evenals ESLint,
+  TypeScript en `git diff --check`.
+- Correctie voor Next.js Cache Components: de sidebar leest de lokale kalenderdatum pas na hydratatie.
+  De prerender en eerste hydratieweergave gebruiken dezelfde lege datumwaarde. De groepering krijgt een
+  expliciete datum en wordt rond lokale middernacht en bij terugkeer naar het tabblad bijgewerkt.
+- Verificatie van de correctie: 26 frontendtests, inclusief de overgang van vandaag naar gisteren rond lokale
+  middernacht, plus ESLint, TypeScript en `git diff --check`. De lokale ontwikkelserver gaf HTTP 200 voor
+  `/chat`, met de sidebar en het welkomstscherm en zonder de gemelde Blocking Route-fout in de respons.
+  Hydratatie in Edge is niet onafhankelijk gecontroleerd. Browserbediening kon de actieve URL niet verifiëren.
+
+**Handmatige browservalidatie door de projecteigenaar**
+
+- Automatische titels werken. Een voorlopige titel verbetert na een inhoudelijke vervolgvraag.
+- Hernoemen, vastzetten en het actiemenu werken. Gesprekken en metadata blijven na verversen bewaard.
+  Synchronisatie tussen tabbladen werkt in de geteste scenario's.
+- Zoeken op titel en berichttekst werkt, inclusief de melding bij een zoekopdracht zonder resultaten.
+- Urdu-titels en rechts-naar-linksweergave waren zichtbaar. De mobiele indeling en de lichte en donkere weergave
+  zijn visueel gecontroleerd. Navigeren met Tab werkt.
+- De eerdere Next.js-fout “Blocking Route” was niet meer zichtbaar. De handmatige beoordeling geldt voor de
+  uitgevoerde scenario's.
+
+**Resterende beperkingen**
+
+- Titels kunnen te algemeen zijn, bijvoorbeeld “Hoe maak ik een REST API” waar “REST API met Laravel” specifieker is.
+- Het model geeft soms feitelijk onjuiste antwoorden in het Urdu. Dit blijft een beperking van de antwoordkwaliteit.
+- Gelijktijdige schrijfacties in meerdere tabbladen kunnen conflicteren.
+- In donkere modus kunnen scrollbalken wit blijven. Het zoekveld toont de spellingmarkeringen en blauwe
+  wisknop van de browser.
+
+**Eindverificatie**
+
+- De volledige diff en alle zeven bedoelde bestanden zijn gecontroleerd, inclusief de sidebar.
+  Alle 37 backendtests en 26 frontendtests zijn geslaagd. ESLint, TypeScript en `git diff --check` zijn geslaagd.
+- De projecteigenaar heeft `npm run build` op 26 november 2026 succesvol uitgevoerd in PowerShell met
+  Next.js 16.4.5 (Turbopack). Compilatie duurde 2,1 s en TypeScript-controle 2,2 s. Alle vijf statische pagina's
+  zijn gegenereerd, met succesvolle prerendering van `/`, `/_not-found` en `/chat`. Cache Components en
+  Partial Prefetching bleven ingeschakeld. De build gaf geen fouten en alleen de bekende waarschuwing over
+  het externe `package-lock.json`.
+
+**Checklist voor herhaling van de browservalidatie**
+
+1. Open een bestaand gesprek, controleer titel en berichten en ververs. Start een nieuw gesprek met een
+   begroeting, stel daarna een concrete vraag en controleer dat de voorlopige titel één keer verbetert.
+   Herhaal met Nederlands, Engels, Urdu en geplakte code.
+2. Zoek op titel en op tekst uit een oud bericht. Test een zoekopdracht zonder resultaten en wis de zoekopdracht.
+   Zet een gesprek vast en maak het weer los. Controleer de datumgroepen, volgorde en opslag na verversen.
+3. Hernoem en pin terwijl een antwoord binnenkomt. Controleer dat titel, pin en antwoord bewaard blijven.
+   Herhaal in twee tabbladen. Verwijder een actief gesprek in een tweede tabblad en controleer dat het eerste
+   tabblad het gesprek niet terugzet.
+4. Wissel tijdens het streamen van gesprek en test Stop, een mislukte aanvraag en een antwoord met het label
+   “Cut off”. Controleer dat meldingen, Markdown en het kopiëren van code blijven werken.
+5. Test op desktop en mobiel in licht en donker. Bedien het actiemenu met Tab, Enter en Escape.
+   Controleer Enter en Escape bij hernoemen, terugkerende focus, annuleren en bevestigen bij verwijderen,
+   en de leesrichting van lange Urdu-titels en zoekopdrachten.
+
 ## 8. Latere plannen
+
+De volgende geplande fase combineert opgemaakt kopiëren (Rich Text Copy), een bewaarde keuze voor licht, donker
+of systeem, scrollbalken die het thema volgen en kleine stijlaanpassingen aan het zoekveld.
 
 - Chatgeschiedenis op de server (database en accounts), zodat gesprekken op elk apparaat beschikbaar zijn
 - Nog betere AI-modellen (bijvoorbeeld een groter lokaal model of een andere provider via `backend/app/ai.py`)
@@ -648,12 +725,6 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
 - Tool calling.
 - Optioneel zoeken op het web.
 - Sterkere evaluatie van het model (meer seeds, meer tests per taal, betere automatische checks).
-
-**Slimme chattitels en chatbeheer**
-- Korte, betekenisvolle titels in de taal van het gesprek, in plaats van het eerste bericht af te kappen.
-- Gesprekken handmatig hernoemen (bestaat al in de sidebar; behouden).
-- Bestaande gesprekken behouden; titels blijven na verversen bewaard.
-- Geen onnodige extra modelaanroepen of vertraging.
 
 **Beter kopiëren**
 - Opgemaakt kopiëren voor Microsoft Word en andere rich-text-programma's.
