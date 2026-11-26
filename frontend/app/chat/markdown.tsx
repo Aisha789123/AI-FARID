@@ -1,8 +1,10 @@
-import { createElement, memo, type ComponentProps } from "react";
+import { createElement, memo, useRef, type ComponentProps, type ReactNode } from "react";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
-import remarkGfm from "remark-gfm";
 import CopyButton from "./copy-button";
+import ResponseCopy from "./response-copy";
+import { formattedResponse } from "../../lib/clipboard";
+import { markdownSafety } from "../../lib/markdown-safety";
 
 type Node = {
   type: string;
@@ -10,11 +12,7 @@ type Node = {
   children?: Node[];
 };
 
-const remarkPlugins = [remarkGfm];
 const rehypePlugins = [rehypeHighlight];
-
-// Images would load from any server the model names, so they are left out.
-const disallowedElements = ["img"];
 
 // Each block takes its direction from its own text, so an Urdu line reads right-to-left
 // even between Dutch or English lines.
@@ -68,7 +66,7 @@ function CodeBlock({ node, children }: ComponentProps<"pre"> & ExtraProps) {
 
   return (
     <div dir="ltr" className="my-4 overflow-hidden rounded-xl border border-line bg-panel first:mt-0 last:mb-0">
-      <div className="flex items-center justify-between border-b border-line bg-surface py-1 pr-1.5 pl-4">
+      <div data-copy-exclude className="flex items-center justify-between border-b border-line bg-surface py-1 pr-1.5 pl-4">
         <span className="font-mono text-xs text-muted">{language ?? "text"}</span>
         <CopyButton text={node ? textOf(node).replace(/\n$/, "") : ""} label="Copy code" />
       </div>
@@ -78,18 +76,25 @@ function CodeBlock({ node, children }: ComponentProps<"pre"> & ExtraProps) {
 }
 
 // Saved messages never change, so they don't need to be parsed again on every render.
-export default memo(function Markdown({ text }: { text: string }) {
+export default memo(function Markdown({ text, copy = false, children }: { text: string; copy?: boolean; children?: ReactNode }) {
+  const response = useRef<HTMLDivElement>(null);
   return (
-    <div className="markdown">
-      <ReactMarkdown
-        remarkPlugins={remarkPlugins}
-        rehypePlugins={rehypePlugins}
-        components={components}
-        disallowedElements={disallowedElements}
-        skipHtml
-      >
-        {text}
-      </ReactMarkdown>
-    </div>
+    <>
+      <div className="markdown" ref={response}>
+        <ReactMarkdown
+          rehypePlugins={rehypePlugins}
+          components={components}
+          {...markdownSafety}
+        >
+          {text}
+        </ReactMarkdown>
+      </div>
+      {copy && (
+        <div className="mt-2 -ml-2 flex flex-wrap items-center gap-2">
+          <ResponseCopy markdown={text} formatted={() => formattedResponse(response.current!)} />
+          {children}
+        </div>
+      )}
+    </>
   );
 });

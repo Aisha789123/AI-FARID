@@ -245,9 +245,7 @@ export default function Chat() {
                   <li key={index} className="flex gap-4">
                     <Avatar />
                     <div className="min-w-0 flex-1 pt-0.5">
-                      <Markdown text={message.text} />
-                      <div className="mt-2 -ml-2 flex items-center gap-2">
-                        <CopyButton text={message.text} label="Copy response" />
+                      <Markdown text={message.text} copy>
                         {/* A reply has one label; the user's Stop wins if both are set. */}
                         {message.stopped ? (
                           <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">Stopped</span>
@@ -256,7 +254,7 @@ export default function Chat() {
                             <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">Cut off</span>
                           )
                         )}
-                      </div>
+                      </Markdown>
                     </div>
                   </li>
                 ),

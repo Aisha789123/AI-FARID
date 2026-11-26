@@ -1,37 +1,39 @@
 import { useEffect, useRef, useState } from "react";
+import { writeClipboard } from "../../lib/clipboard";
 
 type Props = {
   text: string;
   label: string;
 };
 
-export default function CopyButton({ text, label }: Props) {
-  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+export const copyButtonStyle = "flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted transition-colors hover:bg-foreground/5 hover:text-foreground focus-visible:outline-2";
+
+export function useClipboardFeedback() {
+  const [status, setStatus] = useState<"idle" | "copied" | "fallback" | "failed">("idle");
   const timer = useRef<number>(undefined);
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  async function copy() {
+  async function copy(content: () => { text: string; html?: string }) {
     try {
-      // The clipboard is only available on https and localhost; elsewhere this throws.
-      await navigator.clipboard.writeText(text);
-      setStatus("copied");
+      const { text, html } = content();
+      const result = await writeClipboard(navigator.clipboard, text, html);
+      setStatus(result === "fallback" ? "fallback" : "copied");
     } catch {
       setStatus("failed");
     }
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setStatus("idle"), 2000);
+    timer.current = window.setTimeout(() => setStatus("idle"), 3000);
   }
 
+  const caption = status === "copied" ? "Copied" : status === "fallback" ? "Copied as plain text" : status === "failed" ? "Copy failed" : "";
+  return { copy, caption, copied: status === "copied" };
+}
+
+export function CopyIcon({ copied }: { copied: boolean }) {
   return (
-    <button
-      type="button"
-      onClick={copy}
-      aria-label={label}
-      className="flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-muted transition-colors hover:bg-foreground/5 hover:text-foreground"
-    >
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" className="size-3.5" aria-hidden>
-        {status === "copied" ? (
+        {copied ? (
           <path d="M3.5 8.5l3 3 6-7" strokeLinecap="round" strokeLinejoin="round" />
         ) : (
           <>
@@ -40,7 +42,15 @@ export default function CopyButton({ text, label }: Props) {
           </>
         )}
       </svg>
-      <span aria-live="polite">{status === "copied" ? "Copied" : status === "failed" ? "Copy failed" : "Copy"}</span>
+  );
+}
+
+export default function CopyButton({ text, label }: Props) {
+  const { copy, caption, copied } = useClipboardFeedback();
+  return (
+    <button type="button" onClick={() => void copy(() => ({ text }))} aria-label={label} className={copyButtonStyle}>
+      <CopyIcon copied={copied} />
+      <span aria-live="polite">{caption || "Copy"}</span>
     </button>
   );
 }
