@@ -12,10 +12,10 @@ OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b-instruct-2507-q4_K_M")
 # Local models can be slow, especially on the first request while the model loads into memory.
 TIMEOUT = httpx.Timeout(120.0, connect=5.0)
 
-# The context Ollama uses for this model on a 4 GB GPU ("default_num_ctx" in the Ollama log).
-# The app doesn't send num_ctx, so this must be updated if Ollama or the GPU changes.
+# Sent as num_ctx. The same as Ollama's default for this model on a 4 GB GPU; a larger context needs more VRAM.
 CONTEXT_TOKENS = 4096
-# Kept free for the reply.
+# Kept free for the reply and sent as num_predict, the most tokens a reply can have. The rest of the prompt
+# is estimated (see estimate_tokens), so it very likely fits in what is left, but that isn't guaranteed.
 REPLY_TOKENS = 1024
 # Chat template tokens around each message: <|im_start|>role ... <|im_end|>.
 MESSAGE_OVERHEAD = 8
@@ -154,6 +154,7 @@ def build_payload(messages: list[dict[str, str]], stream: bool) -> dict:
         "model": OLLAMA_MODEL,
         "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *messages],
         "stream": stream,
+        "options": {"num_ctx": CONTEXT_TOKENS, "num_predict": REPLY_TOKENS},
     }
 
 
@@ -164,7 +165,13 @@ def check_status(response: httpx.Response):
         raise AIError("The AI model returned an error. Please try again.", 502)
 
 
-async def generate_reply(messages: list[dict[str, str]]) -> str:
+def cut_off(data: dict) -> bool:
+    # Only "length" means the reply hit num_predict; "stop", a missing reason or anything else counts as complete.
+    return data.get("done_reason") == "length"
+
+
+async def generate_reply(messages: list[dict[str, str]]) -> tuple[str, bool]:
+    """Returns the reply and whether it was cut off at the length limit."""
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             response = await client.post(f"{OLLAMA_URL}/api/chat", json=build_payload(messages, stream=False))
@@ -174,14 +181,18 @@ async def generate_reply(messages: list[dict[str, str]]) -> str:
         raise AIError("The AI model took too long to respond. Please try again.", 504)
 
     check_status(response)
-    reply = response.json().get("message", {}).get("content", "").strip()
+    data = response.json()
+    reply = data.get("message", {}).get("content", "").strip()
     if not reply:
         raise AIError("The AI model returned an empty reply. Please try again.", 502)
-    return reply
+    return reply, cut_off(data)
 
 
-# Yields the reply in pieces. Closing the generator closes the connection, which makes Ollama stop generating.
-async def stream_reply(messages: list[dict[str, str]]) -> AsyncGenerator[str, None]:
+# Yields {"text": ...} pieces and then {"done": True, "truncated": ...}, as they go into the NDJSON stream.
+# A reply without any text (also a "load" or "unload" response) is an error.
+# Closing the generator closes the connection, which makes Ollama stop generating.
+async def stream_reply(messages: list[dict[str, str]]) -> AsyncGenerator[dict, None]:
+    replied = False
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             async with client.stream(
@@ -196,8 +207,12 @@ async def stream_reply(messages: list[dict[str, str]]) -> AsyncGenerator[str, No
                         raise AIError("The AI model returned an error. Please try again.", 502)
                     text = data.get("message", {}).get("content", "")
                     if text:
-                        yield text
+                        replied = True
+                        yield {"text": text}
                     if data.get("done"):
+                        if not replied:
+                            raise AIError("The AI model returned an empty reply. Please try again.", 502)
+                        yield {"done": True, "truncated": cut_off(data)}
                         return
     except httpx.ConnectError:
         raise AIError("The AI model is not available. Please check that Ollama is running.", 503)

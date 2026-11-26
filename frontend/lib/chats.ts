@@ -5,6 +5,8 @@ export type Message = {
   text: string;
   // Set on a reply the user stopped. Older saved messages don't have it.
   stopped?: boolean;
+  // Set on a reply that reached the model's length limit and is incomplete.
+  truncated?: boolean;
 };
 
 export type Chat = {
@@ -42,7 +44,8 @@ function isChat(value: unknown): value is Chat {
       (message) =>
         (message?.role === "user" || message?.role === "assistant") &&
         typeof message.text === "string" &&
-        (message.stopped === undefined || typeof message.stopped === "boolean"),
+        (message.stopped === undefined || typeof message.stopped === "boolean") &&
+        (message.truncated === undefined || typeof message.truncated === "boolean"),
     )
   );
 }

@@ -17,6 +17,7 @@ type StreamLine = {
   context_shortened?: boolean;
   text?: string;
   done?: boolean;
+  truncated?: boolean;
   error?: string;
 };
 
@@ -26,13 +27,19 @@ export type Context = {
   shortened: boolean;
 };
 
-// Streams the reply and calls onText for every piece. Resolves only when the reply is complete.
-// A stream that ends without {"done": true} was cut off and throws.
+// truncated: the reply stopped at the model's length limit and is incomplete.
+export type Result = {
+  context: Context;
+  truncated: boolean;
+};
+
+// Streams the reply and calls onText for every piece. Resolves only when the reply has ended.
+// A stream that ends without {"done": true} was broken off and throws.
 export async function streamMessage(
   messages: ChatMessage[],
   signal: AbortSignal,
   onText: (text: string) => void,
-): Promise<Context> {
+): Promise<Result> {
   // A very long saved reply is shortened, so the chat can continue.
   const recent = messages
     .slice(-maxMessages)
@@ -91,7 +98,8 @@ export async function streamMessage(
       if (data.text) onText(data.text);
       if (data.done) {
         reader.cancel().catch(() => {});
-        return context;
+        // Older backends send no truncated field; anything but true counts as complete.
+        return { context, truncated: data.truncated === true };
       }
     }
 

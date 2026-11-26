@@ -59,6 +59,8 @@ class ChatRequest(BaseModel):
 
 class ChatResponse(BaseModel):
     reply: str
+    # True when the reply stopped at the length limit and is incomplete.
+    truncated: bool = False
 
 
 @app.get("/health", tags=["system"])
@@ -71,23 +73,23 @@ def health() -> dict[str, str]:
 async def chat(request: ChatRequest) -> ChatResponse:
     try:
         messages, _ = fit_context([message.model_dump() for message in request.messages])
-        reply = await generate_reply(messages)
+        reply, truncated = await generate_reply(messages)
     except AIError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message)
-    return ChatResponse(reply=reply)
+    return ChatResponse(reply=reply, truncated=truncated)
 
 
 def ndjson_line(data: dict) -> str:
     return json.dumps(data, ensure_ascii=False) + "\n"
 
 
-async def ndjson(context: dict, first: str, pieces: AsyncGenerator[str, None]) -> AsyncGenerator[str, None]:
+async def ndjson(context: dict, first: dict, pieces: AsyncGenerator[dict, None]) -> AsyncGenerator[str, None]:
     try:
         yield ndjson_line(context)
-        yield ndjson_line({"text": first})
-        async for text in pieces:
-            yield ndjson_line({"text": text})
-        yield ndjson_line({"done": True})
+        yield ndjson_line(first)
+        # The last piece is the done line; stream_reply raises if Ollama never sent one.
+        async for piece in pieces:
+            yield ndjson_line(piece)
     except AIError as error:
         yield ndjson_line({"error": error.message})
     finally:
@@ -101,15 +103,15 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
 
     First {"context_messages": n, "context_shortened": bool}: how many of the newest messages the model sees,
     and whether the oldest of those was shortened to fit. Older messages are left out.
-    Then {"text": ...} lines, and finally {"done": true} or {"error": ...}.
+    Then {"text": ...} lines, and finally {"done": true, "truncated": bool} or {"error": ...}.
+    truncated is true only when the reply stopped at the length limit (num_predict) and is incomplete.
     """
-    # Wait for the first piece, so a missing model or an unreachable Ollama still gives a normal HTTP error.
+    # Wait for the first piece, so a missing model, an unreachable Ollama or an empty reply
+    # still gives a normal HTTP error. The first piece is always text.
     try:
         messages, shortened = fit_context([message.model_dump() for message in request.messages])
         pieces = stream_reply(messages)
         first = await anext(pieces)
-    except StopAsyncIteration:
-        raise HTTPException(status_code=502, detail="The AI model returned an empty reply. Please try again.")
     except AIError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message)
     context = {"context_messages": len(messages), "context_shortened": shortened}

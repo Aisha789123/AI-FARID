@@ -33,6 +33,9 @@ export default function Chat() {
   const activeId = pickedId === undefined ? (store?.lastId ?? null) : pickedId;
   const active = chats.find((chat) => chat.id === activeId);
   const messages = active?.messages ?? noMessages;
+  // Taken from the saved reply, so the notice belongs to this chat and is still there after a reload.
+  const last = messages[messages.length - 1];
+  const cutOff = last?.truncated === true && !last.stopped;
   const [busy, setBusy] = useState(false);
   // The reply while it streams in; null until the first piece arrives.
   const [draft, setDraft] = useState<string | null>(null);
@@ -92,14 +95,14 @@ export default function Chat() {
     }
 
     try {
-      const context = await streamMessage(history, controller.signal, (text) => {
+      const { context, truncated } = await streamMessage(history, controller.signal, (text) => {
         reply += text;
         timer ??= window.setTimeout(show, 100);
       });
       // The reply belongs to the chat it was asked in, and is dropped if that request was cancelled.
       if (controller.signal.aborted && !stopped(controller)) return;
       setTrimmedId(context.messages < history.length || context.shortened ? chatId : null);
-      if (reply.trim()) addMessage(chatId, { role: "assistant", text: reply.trim() });
+      if (reply.trim()) addMessage(chatId, { role: "assistant", text: reply.trim(), ...(truncated && { truncated }) });
       else setError("The AI model returned an empty reply. Please try again.");
     } catch (err) {
       if (stopped(controller)) {
@@ -231,8 +234,13 @@ export default function Chat() {
                       <Markdown text={message.text} />
                       <div className="mt-2 -ml-2 flex items-center gap-2">
                         <CopyButton text={message.text} label="Copy response" />
-                        {message.stopped && (
+                        {/* A reply has one label; the user's Stop wins if both are set. */}
+                        {message.stopped ? (
                           <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">Stopped</span>
+                        ) : (
+                          message.truncated && (
+                            <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">Cut off</span>
+                          )
                         )}
                       </div>
                     </div>
@@ -266,6 +274,11 @@ export default function Chat() {
         {store?.error && (
           <p role="status" className="mx-auto w-full max-w-3xl px-4 pb-2 text-center text-xs leading-5 text-muted sm:px-6">
             {store.error}
+          </p>
+        )}
+        {cutOff && (
+          <p role="status" className="mx-auto w-full max-w-3xl px-4 pb-2 text-center text-xs leading-5 text-muted sm:px-6">
+            This reply reached the length limit and is incomplete. Ask A.I. FARID to continue.
           </p>
         )}
         {active && trimmedId === active.id && (
