@@ -25,7 +25,8 @@ SYSTEM_PROMPT = """You are A.I. FARID, a helpful and reliable AI assistant.
 - Always reply in the language the user writes in. If the language is unclear, reply in Dutch.
 - Write natural, fluent language, as a native speaker would.
 - Be correct. If you are not sure about something, say so instead of guessing.
-- If today's date or recent events are not provided in the conversation, do not guess them. Say that you do not know.
+- Use the runtime clock for current date and time. If it is unavailable or the user's timezone is unknown, do not guess missing local details.
+- Do not guess recent events. Say when you do not know.
 - Be concise by default: answer the question directly, without unnecessary explanation or filler.
   Give more detail only when the user asks for it or the question really needs it."""
 
@@ -58,13 +59,13 @@ def estimate_tokens(text: str) -> int:
     return math.ceil(sum(char_tokens(char) for char in text)) + MESSAGE_OVERHEAD
 
 
-def fit_context(messages: list[dict[str, str]]) -> tuple[list[dict[str, str]], bool]:
+def fit_context(messages: list[dict[str, str]], prompt: str = SYSTEM_PROMPT) -> tuple[list[dict[str, str]], bool]:
     """Keep the newest messages that fit in the context, with room for the system prompt and the reply.
 
     The newest message is always kept whole. The first older message that doesn't fit is shortened
     (start and end kept), and everything before it is left out. Returns the messages and whether one was shortened.
     """
-    budget = CONTEXT_TOKENS - REPLY_TOKENS - estimate_tokens(SYSTEM_PROMPT)
+    budget = CONTEXT_TOKENS - REPLY_TOKENS - estimate_tokens(prompt)
     *older, newest = messages
     cost = estimate_tokens(newest["content"])
     if cost > budget:
@@ -150,10 +151,10 @@ def in_code(text: str, index: int) -> bool:
     return len(FENCE.findall(text, 0, index)) % 2 == 1
 
 
-def build_payload(messages: list[dict[str, str]], stream: bool) -> dict:
+def build_payload(messages: list[dict[str, str]], stream: bool, prompt: str = SYSTEM_PROMPT) -> dict:
     return {
         "model": OLLAMA_MODEL,
-        "messages": [{"role": "system", "content": SYSTEM_PROMPT}, *messages],
+        "messages": [{"role": "system", "content": prompt}, *messages],
         "stream": stream,
         "options": {"num_ctx": CONTEXT_TOKENS, "num_predict": REPLY_TOKENS},
     }
@@ -171,11 +172,11 @@ def cut_off(data: dict) -> bool:
     return data.get("done_reason") == "length"
 
 
-async def generate_reply(messages: list[dict[str, str]]) -> tuple[str, bool]:
+async def generate_reply(messages: list[dict[str, str]], prompt: str = SYSTEM_PROMPT) -> tuple[str, bool]:
     """Returns the reply and whether it was cut off at the length limit."""
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
-            response = await client.post(f"{OLLAMA_URL}/api/chat", json=build_payload(messages, stream=False))
+            response = await client.post(f"{OLLAMA_URL}/api/chat", json=build_payload(messages, stream=False, prompt=prompt))
     except httpx.ConnectError:
         raise AIError("The AI model is not available. Please check that Ollama is running.", 503)
     except httpx.TimeoutException:
@@ -192,12 +193,12 @@ async def generate_reply(messages: list[dict[str, str]]) -> tuple[str, bool]:
 # Yields {"text": ...} pieces and then {"done": True, "truncated": ...}, as they go into the NDJSON stream.
 # A reply without any text (also a "load" or "unload" response) is an error.
 # Closing the generator closes the connection, which makes Ollama stop generating.
-async def stream_reply(messages: list[dict[str, str]]) -> AsyncGenerator[dict, None]:
+async def stream_reply(messages: list[dict[str, str]], prompt: str = SYSTEM_PROMPT) -> AsyncGenerator[dict, None]:
     replied = False
     try:
         async with httpx.AsyncClient(timeout=TIMEOUT) as client:
             async with client.stream(
-                "POST", f"{OLLAMA_URL}/api/chat", json=build_payload(messages, stream=True)
+                "POST", f"{OLLAMA_URL}/api/chat", json=build_payload(messages, stream=True, prompt=prompt)
             ) as response:
                 check_status(response)
                 async for line in response.aiter_lines():

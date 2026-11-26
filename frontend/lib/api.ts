@@ -48,11 +48,17 @@ export async function streamMessage(
     );
 
   let response: Response;
+  let timezone: string | undefined;
+  try {
+    timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  } catch {
+    // The backend uses a labeled UTC fallback when the browser has no usable timezone.
+  }
   try {
     response = await fetch(`${apiUrl}/chat/stream`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ messages: recent }),
+      body: JSON.stringify({ messages: recent, timezone }),
       signal,
     });
   } catch (error) {

@@ -37,8 +37,15 @@ test("complete reply", async () => {
   const { result, text } = await read();
   assert.equal(text, "Hallo, hoe gaat het?");
   assert.deepEqual(result, { context: { messages: 1, shortened: false }, truncated: false });
-  assert.deepEqual(serve.request.body, { messages: question });
+  assert.deepEqual(serve.request.body, { messages: question, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
   assert.match(serve.request.url, /\/chat\/stream$/);
+});
+
+test("the stream request still works when browser timezone lookup is unavailable", async (t) => {
+  t.mock.method(Intl, "DateTimeFormat", () => { throw new Error("Unavailable"); });
+  serve(lines(context, { text: "Hallo" }, { done: true }));
+  await read();
+  assert.deepEqual(serve.request.body, { messages: question });
 });
 
 test("reply cut off at the length limit", async () => {

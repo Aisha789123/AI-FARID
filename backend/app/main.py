@@ -10,7 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
-from app.ai import AIError, fit_context, generate_reply, stream_reply
+from app.ai import AIError, SYSTEM_PROMPT, fit_context, generate_reply, stream_reply
+from app.clock import clock_context
 
 # Only the most recent messages are sent to the model; older ones are dropped.
 MAX_MESSAGES = 20
@@ -48,6 +49,7 @@ class Message(BaseModel):
 
 class ChatRequest(BaseModel):
     messages: list[Message] = Field(min_length=1)
+    timezone: str | None = Field(default=None, max_length=64)
 
     @field_validator("messages")
     @classmethod
@@ -69,11 +71,17 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+def prepare_chat(request: ChatRequest) -> tuple[list[dict[str, str]], bool, str]:
+    prompt = f"{SYSTEM_PROMPT}\n\n{clock_context(request.timezone)}"
+    messages, shortened = fit_context([message.model_dump() for message in request.messages], prompt)
+    return messages, shortened, prompt
+
+
 @app.post("/chat", tags=["chat"])
 async def chat(request: ChatRequest) -> ChatResponse:
     try:
-        messages, _ = fit_context([message.model_dump() for message in request.messages])
-        reply, truncated = await generate_reply(messages)
+        messages, _, prompt = prepare_chat(request)
+        reply, truncated = await generate_reply(messages, prompt)
     except AIError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message)
     return ChatResponse(reply=reply, truncated=truncated)
@@ -109,8 +117,8 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
     # Wait for the first piece, so a missing model, an unreachable Ollama or an empty reply
     # still gives a normal HTTP error. The first piece is always text.
     try:
-        messages, shortened = fit_context([message.model_dump() for message in request.messages])
-        pieces = stream_reply(messages)
+        messages, shortened, prompt = prepare_chat(request)
+        pieces = stream_reply(messages, prompt)
         first = await anext(pieces)
     except AIError as error:
         raise HTTPException(status_code=error.status_code, detail=error.message)

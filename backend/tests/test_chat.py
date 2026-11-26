@@ -83,7 +83,7 @@ class Stream(httpx.AsyncByteStream):
         self.closed = True
 
 
-def post(path, *items, messages=None, handler=None):
+def post(path, *items, messages=None, handler=None, **options):
     """Posts to the app with a fake Ollama. Returns the response, the NDJSON lines and the requests to Ollama."""
     requests = []
 
@@ -92,7 +92,7 @@ def post(path, *items, messages=None, handler=None):
         return handler(request) if handler else httpx.Response(200, content=body(*items))
 
     with ollama(record):
-        response = client.post(path, json={"messages": messages or [USER]})
+        response = client.post(path, json={"messages": messages or [USER], **options})
     lines = [json.loads(line) for line in response.text.splitlines() if line] if path == "/chat/stream" else []
     return response, lines, requests
 
@@ -119,19 +119,23 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(ai.OLLAMA_MODEL, "qwen3:4b-instruct-2507-q4_K_M")
 
     def test_both_endpoints_send_the_same_settings(self):
-        _, _, streamed = post("/chat/stream", chunk("Hoi"), done())
-        _, _, plain = post("/chat", done(text="Hoi"))
+        with mock.patch("app.main.clock_context", return_value="Runtime clock fixture") as clock:
+            _, _, streamed = post("/chat/stream", chunk("Hoi"), done(), timezone="Europe/Amsterdam")
+            _, _, plain = post("/chat", done(text="Hoi"), timezone="Europe/Amsterdam")
+        self.assertEqual(clock.call_count, 2)
+        clock.assert_called_with("Europe/Amsterdam")
         self.assertTrue(streamed[0].pop("stream"))
         self.assertFalse(plain[0].pop("stream"))
         self.assertEqual(streamed, plain)
         self.assertEqual(plain[0]["options"], {"num_ctx": 4096, "num_predict": 1024})
 
-    def test_system_prompt_forbids_guessing_the_date(self):
+    def test_system_prompt_uses_trusted_clock_and_preserves_uncertainty(self):
         _, _, sent = post("/chat", done(text="Hoi"))
         system = sent[0]["messages"][0]
         self.assertEqual(system["role"], "system")
-        self.assertIn("If today's date or recent events are not provided in the conversation, do not guess them.",
-                      system["content"])
+        self.assertIn("Use the runtime clock", system["content"])
+        self.assertIn("Do not guess recent events", system["content"])
+        self.assertIn("UTC (user timezone unknown)", system["content"])
 
 
 class ContextTest(unittest.TestCase):
@@ -142,7 +146,7 @@ class ContextTest(unittest.TestCase):
         self.assertEqual(ai.fit_context([USER]), ([USER], False))
 
     def test_long_history(self):
-        messages = [{"role": ("user", "assistant")[i % 2], "content": f"{i} " + "woord " * 250} for i in range(19)]
+        messages = [{"role": ("user", "assistant")[i % 2], "content": f"{i} " + "woord " * 240} for i in range(19)]
         messages.append({"role": "user", "content": "Vat samen."})
         kept, shortened = ai.fit_context(messages)
         self.assertLess(len(kept), len(messages))
