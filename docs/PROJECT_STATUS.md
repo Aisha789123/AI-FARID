@@ -1,7 +1,7 @@
 # A.I. FARID — Projectstatus
 
-_Laatst bijgewerkt: 26 november 2026 (fase 1.11, stap 3B technisch geverifieerd en productiebuild geslaagd;
-goedkeuring voor commit en push gegeven; volgende stap: 3C)_
+_Laatst bijgewerkt: 26 november 2026 (fase 1.11, stap 3B afgerond en gepusht; stap 3C: nulmeting uitgevoerd en
+voorlopig geanalyseerd, onafhankelijke menselijke validatie staat nog open; volgende stap: 3D)_
 
 ## 1. Wat is A.I. FARID?
 
@@ -300,6 +300,9 @@ node --test tests/chat.test.mjs                # Node 22.18 of nieuwer (TypeScri
 - `npm audit` meldt 8 matige kwetsbaarheden in de development dependencies (ESLint-tooling, `minimatch`),
   alleen bij ontwikkelen. De productiepackages hebben er geen (`npm audit --omit=dev`: 0 kwetsbaarheden).
 - Het eerste verzoek na het starten duurt langer (gemeten: 6–26 s extra), omdat Ollama het model dan nog laadt.
+  Na een update van Ollama (of waarschijnlijk de NVIDIA-driver) kan het eerste antwoord nog veel langer duren: in
+  stap 3C kwam het eerste token na 57 s, waarschijnlijk door het eenmalig compileren van GPU-kernels. De timeout
+  van 120 s is dan krap. Mogelijke oplossing (nog niet doorgevoerd): na een update eerst één opwarmvraag sturen.
 - "Copy response" kopieert de ruwe Markdown. Dat werkt, maar in Microsoft Word blijft de opmaak (tabellen, koppen,
   vet) niet behouden.
 - In dark mode blijven de scrollbalken licht.
@@ -396,7 +399,63 @@ node --test tests/chat.test.mjs                # Node 22.18 of nieuwer (TypeScri
     staat. Dat bestand en de Next.js-configuratie zijn bewust niet aangepast.
   - **Git:** goedkeuring voor de commit en push van stap 3B gegeven op 26 november 2026
     (`feat: add explicit generation limits and cut-off replies`).
-- **Volgende stap:** fase 1.11, stap 3C (daarna 3D): de kwaliteit van de antwoorden (zie "Kwaliteit van de
+- Stap 3C, nulmeting van de antwoordkwaliteit (26 november 2026; **uitvoering en voorlopige analyse voltooid**;
+  **onafhankelijke menselijke validatie staat nog open**, vooral voor Urdu). Technisch is de meting geslaagd (12/12
+  antwoorden, geen fouten, niets afgekapt, alle automatische checks geslaagd); dat zegt weinig over de kwaliteit
+  van de antwoorden, die apart en voorlopig is beoordeeld. De nulmeting geldt als voorlopige referentie voor 3D.
+  Hieronder eerst de mislukte eerste pilot (historisch), daarna de geslaagde uitvoering:
+  - **Opzet:** de huidige system prompt uit `ai.py` (variant `A_current`), model `qwen3:4b-instruct-2507-q4_K_M`,
+    de 12 bestaande testvragen en alle limieten van `quality_benchmark_safe.py`. Verschillen met productie: vaste
+    seed 42, `num_predict` 400 (600 voor Q06) in plaats van 1024 en een timeout van 90 s in plaats van 120 s.
+    `num_ctx` (4096) en de sampling (modeldefaults: temperature 0,7, top_k 20, top_p 0,8, repeat_penalty 1,0)
+    zijn gelijk.
+  - **Controles en dry run:** geslaagd. Ollama 0.40.18, model geïnstalleerd, geen model geladen, geen frontend of
+    backend actief, 3,4–3,6 GB vrij RAM (VS Code en Edge draaiden wel), GTX 1650 Ti met 0 MiB VRAM in gebruik.
+  - **Eerste pilot (Q01, mislukt):** afgebroken door de timeout van 90 s, zonder één token. Volgens de Ollama-log
+    duurde het laden van het model 60,4 s (in fase 1.9 8,7 s), met 26 van 37 lagen op de GPU en 3,2 GiB vrij RAM;
+    daarna kwam er in de resterende tijd geen token. Laagste vrije RAM tijdens de pilot 2,2 GB; het model is daarna
+    ontladen. Oorzaak toen: te weinig vrij geheugen, geen fout in de app. Later aangevuld: tijdens de pilot schreef de
+    NVIDIA-driver nieuwe GPU-kernels naar zijn cache, dus waarschijnlijk droeg ook eenmalige kernelcompilatie na de
+    Ollama-update (19:34) bij (niet bewezen). Telt niet mee in de nulmeting.
+  - **Geslaagde uitvoering:** standalone door de projecteigenaar, na het sluiten van onnodige programma's, met
+    `--min-free-start 6.0` en verder dezelfde instellingen. Run 1 (Q01, 21:12:40–21:13:51) en run 2 (Q02–Q12,
+    21:14:48–21:16:26). Verificatie per record, niet alleen op runstatus: 12 unieke tests, niets ontbreekt of dubbel;
+    beide runs `A_current`, gelijk aan `SYSTEM_PROMPT` in `ai.py`; juist model; gelijke instellingen; `aborted` en
+    `error` overal leeg; `done_reason` overal `stop`; niets afgekapt; alle 20 objectieve checks geslaagd.
+  - **Prestaties:** 1517 tokens gegenereerd; responstijd samen 168,3 s, gemiddeld 14,0 s, mediaan 7,6 s; snelste
+    1,3 s (Q12), traagste 71,1 s (Q01). Warm (Q03–Q12) gemiddeld 8,5 s. Eerste token warm 0,41–0,74 s (mediaan 0,48 s);
+    koude start Q02 7,5 s (laden 4,0 s); Q08 met ~2300 prompttokens 14,8 s. Generatie 18,4 tok/s gemiddeld
+    (11,9 bij Q08 met lange context, verder 17,5–20,9).
+  - **Q01 eerste token na 57,1 s:** volgens de Ollama-log duurde het laden maar 4,8 s, maar de verwerking van de
+    prompt 50,0 s voor 136 tokens (bij Q02 1,1 s); de generatie was normaal. Op hetzelfde moment schreef de
+    NVIDIA-driver nieuwe bestanden naar `%APPDATA%\NVIDIA\ComputeCache`, in run 2 niet meer. Waarschijnlijke oorzaak
+    (niet bewezen): eenmalige compilatie van GPU-kernels na de Ollama-update. Geheugen lijkt geen rol te spelen.
+  - **Geheugen en GPU:** 6,3–6,4 GiB vrij bij het laden (Ollama-log); laagste vrije RAM 4,69 GB, nooit bij de grenzen.
+    26 van 37 lagen op de GPU (GTX 1650 Ti, 4 GB), KV-cache 576 MiB (400 GPU, 176 CPU). GPU-gegevens staan niet in de
+    resultaatbestanden, alleen in de Ollama-log.
+  - **Kwaliteit (voorlopig, nog niet door een mens gecontroleerd):** **3,67 / 5** gemiddeld (gewogen per criterium,
+    met een plafond bij ernstige fouten; methode in het rapport). Per test: Q03, Q11, Q12 5,0; Q10 4,6; Q06 4,0;
+    Q09 3,9; Q08 3,7; Q01 3,0; Q02 2,9; Q04 2,9; Q05 2,0; Q07 2,0. Taalkwaliteit: Nederlands 3,5, Engels 5,0 (één
+    test), Urdu 1,5 (zonder moedertaalspreker beoordeeld). Alle 12 antwoorden in de gevraagde taal.
+  - **Belangrijkste zwakke punten:** stellig gokken en verzinnen (Q07 noemt "5 april 2025" als datum van vandaag;
+    Q02 verzint een zieke kat; Q04 een niet-bestaande term); feitelijke fouten in eenvoudige uitleg (Q01: virus
+    "organisme" en "kan alleen in een cel bestaan"); Urdu deels onbegrijpelijk (Q05 niet bruikbaar); onnatuurlijk
+    Nederlands ("etentjes", "Bedank je wel", "uitstak"); "3–6 zinnen" werd 11 zinnen met kopjes; misleidende reden
+    bij ontbrekende context (Q08); vulzinnen aan het einde. Sterk: taalkeuze, exacte formaten, code en debugging.
+  - **Objectieve checks zijn te zwak:** Q07 slaagde ondanks de verkeerde datum, Q05 ondanks onbegrijpelijk Urdu,
+    Q01 ondanks te veel zinnen. Het script is niet aangepast.
+  - **Bekend probleem:** `status: completed` op runniveau betekent niet dat elke test slaagde; altijd per record
+    `aborted`, `error`, `done_reason` en `truncated` controleren.
+  - **Beperkingen:** één antwoord per test (seed 42), dus variatie onbekend; benchmark wijkt af van productie
+    (`num_predict` 400/600, timeout 90 s, vaste seed); weinig Engelse en Urdu-tests; Urdu niet door een
+    moedertaalspreker beoordeeld; de verklaring van Q01 is waarschijnlijk, niet bewezen.
+  - **Bestanden** (buiten de repository, in `../AI-FARID-benchmark`): `phase3c_baseline_report_2026-11-26.md`
+    (rapport met volledige beoordeling en aanbevelingen), `quality_run_20261126-204914_dff6f9.json` (mislukte pilot),
+    `quality_run_20261126-211240_e733b6.json` (Q01) en `quality_run_20261126-211448_dd0aa3.json` (Q02–Q12), plus de
+    testbestanden `phase3c_cases_Q01.json` en `phase3c_cases_Q02-Q12.json`. De ruwe bestanden zijn niet gewijzigd.
+- **Nog open voor 3C:** onafhankelijke menselijke validatie van de beoordeling, vooral Urdu door een
+  moedertaalspreker.
+- **Volgende stap:** stap 3D: promptvarianten vergelijken met de nulmeting als referentie (zie "Kwaliteit van de
   antwoorden" in hoofdstuk 8).
 
 ### Benchmark fase 1.9
@@ -439,6 +498,27 @@ Gezien in de handmatige test van stap 3B (24 november 2026), niet in stap 3B opg
 
 Prioriteit: feitelijke juistheid, veilige codeadviezen, de juiste taal, instructies volgen en natuurlijke antwoorden.
 Niet alles is met de system prompt op te lossen; ook model, instellingen of andere aanpakken moeten worden overwogen.
+
+Bevestigd in de nulmeting van stap 3C (26 november 2026; details in het rapport). Aanbevolen volgorde voor de
+promptvergelijking in 3D, op basis van de gemeten fouten:
+
+1. Niet gokken over wat het model niet kan weten, zoals de datum (Q07). Alternatief buiten de prompt: de backend
+   stuurt de datum mee (codewijziging, aparte keuze).
+2. Geen details toevoegen die de gebruiker niet gaf (Q02, Q04).
+3. Feitelijke juistheid bij eenvoudige uitleg (Q01, Q04).
+4. Urdu: korte, eenvoudige zinnen (hypothese); eerst beoordeling door een moedertaalspreker. Blijft het slecht,
+   dan ligt de oplossing waarschijnlijk bij het model.
+5. Natuurlijk Nederlands en het juiste register (Q02, Q06, Q08).
+6. Gevraagde lengte en vorm aanhouden (Q01).
+7. Ontbrekende context eerlijk benoemen (Q08).
+8. Geen vulzinnen aan het einde (Q07, Q08).
+9. Lage prioriteit: code (Q09: `assert` als invoercontrole), herhaling (alleen in Q05) en creatief schrijven.
+
+Niet gezien in de nulmeting: een antwoord in de verkeerde taal (maar er is maar één Engelse test).
+
+Verbeterpunten voor de benchmark zelf (wijzigingen van het script of de testvragen, eerst toestemming nodig):
+de datumcheck van Q07 apart laten controleren, zinnen tellen bij Q01, meer seeds per test, meer Engelse tests in een
+nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
 
 ### Toekomstige functies (backlog, geen onderdeel van stap 3B)
 
