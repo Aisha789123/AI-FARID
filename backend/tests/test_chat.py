@@ -126,6 +126,13 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual(streamed, plain)
         self.assertEqual(plain[0]["options"], {"num_ctx": 4096, "num_predict": 1024})
 
+    def test_system_prompt_forbids_guessing_the_date(self):
+        _, _, sent = post("/chat", done(text="Hoi"))
+        system = sent[0]["messages"][0]
+        self.assertEqual(system["role"], "system")
+        self.assertIn("If today's date or recent events are not provided in the conversation, do not guess them.",
+                      system["content"])
+
 
 class ContextTest(unittest.TestCase):
     def test_room_for_system_prompt_history_and_reply(self):

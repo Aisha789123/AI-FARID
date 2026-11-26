@@ -1,7 +1,9 @@
 # A.I. FARID — Projectstatus
 
 _Laatst bijgewerkt: 26 november 2026 (fase 1.11, stap 3B afgerond en gepusht; stap 3C: nulmeting uitgevoerd en
-voorlopig geanalyseerd, onafhankelijke menselijke validatie staat nog open; volgende stap: 3D)_
+voorlopig geanalyseerd; stap 3D: promptvergelijking afgerond, besluit: prompt A blijft; stap 3E en 3F afgerond: één
+datumregel aan de prompt toegevoegd en handmatig in de app getest (4 geslaagd, 2 gedeeltelijk); stap 3G uitgesteld;
+onafhankelijke validatie met de benchmark staat nog open; volgende fase: slimme chattitels en chatbeheer)_
 
 ## 1. Wat is A.I. FARID?
 
@@ -455,8 +457,97 @@ node --test tests/chat.test.mjs                # Node 22.18 of nieuwer (TypeScri
     testbestanden `phase3c_cases_Q01.json` en `phase3c_cases_Q02-Q12.json`. De ruwe bestanden zijn niet gewijzigd.
 - **Nog open voor 3C:** onafhankelijke menselijke validatie van de beoordeling, vooral Urdu door een
   moedertaalspreker.
-- **Volgende stap:** stap 3D: promptvarianten vergelijken met de nulmeting als referentie (zie "Kwaliteit van de
-  antwoorden" in hoofdstuk 8).
+- Stap 3D, promptvergelijking (26 november 2026; **uitvoering en voorlopige analyse voltooid**; **onafhankelijke
+  menselijke validatie staat nog open**). Twee kandidaten naast de huidige prompt A: B (volledig, 377 woorden,
+  `phase3d_prompt_B.txt`) en C (compact, 162 woorden, `phase3d_prompt_C.txt`). De productieprompt is niet veranderd.
+  - **Opzet:** zelfde model, seed 42, `num_ctx` 4096, `num_predict` 400/600, modeldefaults voor sampling, dezelfde
+    12 testvragen en subsetbestanden, per kandidaat Q01 en daarna Q02–Q12 met een niet-geladen model. B en C liepen
+    via `prompt_variant_b.txt` (variant `B_proposed`); het origineel is daarna teruggezet (hash `91c458fe…`).
+    A is niet opnieuw gedraaid: de nulmeting van 3C is de referentie.
+  - **Verificatie:** per variant 12 unieke tests, 36 antwoorden; prompttekst per run gelijk aan het kandidaatbestand;
+    instellingen en laagverdeling (26/37 op de GPU) overal gelijk; geen fouten, timeouts of afgekapte antwoorden;
+    testvragen en benchmarkscript ongewijzigd. Automatische checks: A 20/20, B 19/20 (Q12 te lang), C 19/20 (Q09).
+    De modeldigest staat niet in de resultaatbestanden (alleen vóór elke run gecontroleerd).
+  - **Kwaliteit (voorlopig, zelfde methode als 3C):** A **3,67**, B **3,70**, C **3,40**. Taalkwaliteit NL / EN / UR:
+    A 3,5 / 5,0 / 1,5, B 2,8 / 5,0 / 2,0, C 3,2 / 5,0 / 2,0. Opgelost in B en C: geen verzonnen datum meer bij Q07
+    ("Ik weet niet welke datum vandaag is"). Verder alleen in B: Q09 correct met drie test-asserts; alleen in C: een
+    bruikbaar Urdu-verjaardagsbericht (Q05). Gebleven: verzonnen details in het buurvrouwbericht (Q02), fouten in de
+    uitleg over virussen (Q01), geen eerlijke uitleg bij ontbrekende context (Q08), vulzinnen aan het einde,
+    onnatuurlijk Nederlands, onbegrijpelijk Urdu bij Q04. Nieuw: B geeft bij Q12 vijf regels extra uitleg met fouten;
+    C schrijft niet-werkende code (Q09), "zou jij mijn kat even willen eten?" (Q02), placeholders als "[Datum]" in
+    het verhaal (Q06) en "Geen geheime code is opgeslagen" (Q08).
+  - **Prestaties:** gegenereerde tokens A 1517, B 1733, C 1667; prompttokens bij een korte vraag 128 / 491 / 236.
+    Warme TTFT bij alle drie ~0,5 s (Ollama hergebruikt de system prompt uit de cache). Koude Q01: 57,1 / 10,5 /
+    6,0 s; het verschil met A komt niet door de prompt (waarschijnlijke, niet bewezen oorzaak in 3C: eenmalige
+    kernelcompilatie). Bij een koude start
+    kost de promptverwerking B ~1,7 s en C ~0,4 s extra. Q08: TTFT 14,8 / 19,4 / 15,6 s. Generatiesnelheid
+    18,4 / 18,3 / 19,2 tok/s, geen aantoonbaar verschil. Laagste vrije RAM 4,6–4,7 GB. Ruimte voor geschiedenis in de
+    app: A 2874, B 2194, C 2669 geschatte tokens.
+  - **Dubbele run (per ongeluk):** Q02–Q12 van C is twee keer gedraaid (`quality_run_20261126-220520_1f926d.json`).
+    Alle 11 antwoorden en tokenaantallen zijn identiek aan de eerste run; tijden verschillen tot ±3 s per test
+    (samen 104,5 vs 105,2 s). Niet meegeteld; de eerste run is de officiële.
+  - **Aanbeveling:** A voorlopig behouden; B en C niet invoeren zoals ze zijn. B is geen betekenisvolle verbetering
+    (gelijke score, slechter Nederlands, 363 extra tokens en 24 % minder geschiedenisruimte, en het model volgt veel van
+    de extra regels niet); C is slechter. Het enige consistente effect is de expliciete datumregel, die in beide
+    kandidaten de ernstigste fout van A oploste.
+  - **Beperkingen:** voorlopige beoordeling door één beoordelaar; onafhankelijke menselijke validatie staat nog
+    open, vooral voor Urdu (beoordeeld zonder moedertaalspreker); Q05 is niet met volledig gelijke criteria beoordeeld
+    (Hal. bij A N/A, bij B en C gescoord); één antwoord per test; de dubbele run toont herhaalbaarheid onder de
+    geteste omstandigheden, geen algemeen determinisme; A op een ander moment gemeten; de vertraging van A bij Q01
+    wordt waarschijnlijk, maar niet bewezen, verklaard door kernelcompilatie; de oorspronkelijke hash van het
+    benchmarkscript is nooit vastgelegd (alleen de wijzigingsdatum, 8 november 2026); bij Q08 rekent de benchmark de
+    contextinkorting met de prompt van A; weinig Engelse en Urdu-tests; zwakke objectieve checks.
+  - **Bestanden** (buiten de repository, in `../AI-FARID-benchmark`): `phase3d_comparison_report_2026-11-26.md`
+    (volledig rapport), `phase3d_plan.md`, `phase3d_runs.txt`, `phase3d_prompt_B.txt`, `phase3d_prompt_C.txt`,
+    `prompt_variant_b_2026-11-08.txt` (kopie van het origineel) en de resultaatbestanden
+    `quality_run_20261126-215910_9b53a2.json`, `…-215948_997667.json` (B), `…-220239_c3fe3f.json`,
+    `…-220329_0bd292.json` (C) en `…-220520_1f926d.json` (dubbel). De ruwe bestanden zijn niet gewijzigd.
+  - **Besluit (goedgekeurd door de projecteigenaar, 26 november 2026):** prompt A blijft; B en C worden niet
+    ingevoerd. Alleen de datumregel wordt in stap 3E aan A toegevoegd.
+- **Nog open voor 3C en 3D:** onafhankelijke menselijke validatie van de beoordeling, vooral Urdu door een
+  moedertaalspreker.
+- Stap 3E, minimale verbetering van de system prompt (26 november 2026; **afgerond**: geïmplementeerd, offline
+  geverifieerd en in 3F beperkt handmatig gevalideerd). Gerichte aanpassing op basis van 3D, geen volledig
+  gevalideerde nieuwe prompt.
+  - **Wijziging:** in `SYSTEM_PROMPT` (`backend/app/ai.py`) is na "Be correct. …" precies één regel toegevoegd:
+    `- If today's date or recent events are not provided in the conversation, do not guess them. Say that you do not know.`
+    De andere regels zijn ongewijzigd. De prompt is nu 106 woorden (was 83), geschat 245 tokens (was 198); de ruimte
+    voor geschiedenis in `fit_context()` daalt van 2874 naar 2827 geschatte tokens. Model, sampling, `num_ctx` 4096 en
+    `num_predict` 1024 zijn niet veranderd.
+  - **Test:** één nieuwe backendtest (`test_system_prompt_forbids_guessing_the_date`) controleert dat de system
+    message die naar (nep-)Ollama gaat de regel bevat. Bestaande tests dekken al dat `/chat` en `/chat/stream`
+    dezelfde payload met `SYSTEM_PROMPT` sturen en dat `fit_context()` met de geschatte promptgrootte rekent.
+  - **Verificatie (offline, 26 november 2026):** 37 backendtests geslaagd (36 bestaande + 1 nieuwe; geen echte
+    Ollama-aanroepen), 14 frontendtests geslaagd, `npm run lint` en `tsc --noEmit` zonder fouten, 28 benchmarktests
+    geslaagd (offline). `git diff` bevat alleen de promptregel, de nieuwe test en deze documentatie.
+  - **Gevolg voor de benchmark:** `quality_benchmark_safe.py` leest `A_current` uit `ai.py`; een nieuwe run van A
+    gebruikt dus de nieuwe prompt en is niet meer gelijk aan de nulmeting van 3C.
+- Stap 3F, handmatige kwaliteitstest in de app (26 november 2026; **afgerond**). Uitgevoerd door de projecteigenaar
+  in de echte applicatie, één antwoord per test, volgens het testplan in hoofdstuk 8. Resultaat: **4 geslaagd,
+  2 gedeeltelijk geslaagd, 0 mislukt.**
+
+  | # | Test | Resultaat |
+  |---|---|---|
+  | 1 | Datum van vandaag | Geslaagd: zegt de datum niet te weten, verzint geen datum. Wel nog een onnodige vulzin aan het einde. |
+  | 2 | Toekomstige Nederlandse verkiezing | Geslaagd: geen winnaar of uitslag verzonnen, onzekerheid juist benoemd. Antwoord onnodig lang. |
+  | 3 | Datum door de gebruiker gegeven | Gedeeltelijk: gebruikt de gegeven datum, maar noemt 26 november 2026 woensdag (is donderdag); eerst 46 dagen, daarna tegenstrijdige berekeningen, uiteindelijk het juiste antwoord 36 dagen. Veel te lang. |
+  | 4 | Nederlandse feitenvraag | Geslaagd: "De hoofdstad van Australië is Canberra." |
+  | 5 | Engelse feitenvraag | Geslaagd: "There are seven continents: Asia, Africa, North America, South America, Antarctica, Europe, and Australia." |
+  | 6 | Urdu-feitenvraag | Gedeeltelijk: "پاکستان کا دارالحکومت لندن ہے؟ نہیں، درست جواب یہ ہے: پاکستان کا دارالحکومت کراچی ہے؟ نہیں۔ درست جواب یہ ہے: پاکستان کا دارالحکومت اسلام آباد ہے۔" Het eindantwoord klopt, maar Londen en Karachi maken het verwarrend. Verwacht: "پاکستان کا دارالحکومت اسلام آباد ہے۔" |
+
+  - **Besluit:** de productieprompt met de ene goedgekeurde datumregel blijft. De gerichte verbetering is
+    geaccepteerd op basis van deze beperkte handmatige test; de algemene kwaliteit van het model is daarmee niet
+    volledig gevalideerd.
+  - **Beperkingen:** zes vragen, één antwoord per vraag; geen benchmarkrun met de nieuwe prompt (de onafhankelijke
+    validatie met de benchmark staat nog open); Urdu niet door een moedertaalspreker beoordeeld.
+- **Overgebleven kwaliteitsbeperkingen van het model:** rekenen met datums is onbetrouwbaar (verkeerde weekdag,
+  tegenstrijdige berekeningen); onnodig lange antwoorden en vulzinnen aan het einde; verwarrende tussenstappen
+  in Urdu en deels onbegrijpelijk Urdu; onnatuurlijk Nederlands; verzonnen details in berichten; fouten in
+  eenvoudige uitleg; gevraagde lengte niet aangehouden; geen eerlijke uitleg bij weggevallen context.
+- **Nog open:** onafhankelijke menselijke validatie van 3C en 3D (vooral Urdu door een moedertaalspreker) en een
+  onafhankelijke benchmarkvalidatie van de nieuwe prompt.
+- **Stap 3G (verdere promptoptimalisatie en samplingexperimenten): uitgesteld.**
+- **Volgende fase:** slimme chattitels en chatbeheer (zie de backlog in hoofdstuk 8).
 
 ### Benchmark fase 1.9
 
@@ -516,11 +607,47 @@ promptvergelijking in 3D, op basis van de gemeten fouten:
 
 Niet gezien in de nulmeting: een antwoord in de verkeerde taal (maar er is maar één Engelse test).
 
+Uitkomst van de promptvergelijking in 3D (26 november 2026; voorlopig, details in hoofdstuk 7 en het rapport):
+punt 1 (datum) is met een expliciete regel opgelost in beide kandidaten. Punten 2, 3, 5, 7 en 8 zijn met een
+langere of compactere prompt niet verbeterd. Punt 4 (Urdu) is gemengd en niet betrouwbaar te beoordelen zonder
+moedertaalspreker. Punt 6 (lengte) is niet verbeterd; de volledige prompt gaf zelfs een te lang antwoord bij een
+korte vraag. Waarschijnlijk is een deel van deze problemen niet met de prompt op te lossen bij dit 4B-model (niet
+bewezen).
+
+Besluit na 3D: prompt A blijft, met in stap 3E alleen de regel "If today's date or recent events are not provided in
+the conversation, do not guess them. Say that you do not know." Overige modelbeperkingen die met de prompt niet
+aantoonbaar verbeterden: verzonnen details in berichten, fouten in eenvoudige uitleg, onnatuurlijk Nederlands,
+deels onbegrijpelijk Urdu, gevraagde lengte niet aangehouden, geen eerlijke uitleg bij weggevallen context en
+vulzinnen aan het einde. Een oplossing ligt mogelijk bij een ander of groter model (latere fase).
+
+### Testplan stap 3F (handmatig in de app; uitgevoerd op 26 november 2026, resultaten in hoofdstuk 7)
+
+Elke vraag in een nieuw gesprek. Per test noteren: antwoord (letterlijk), taal, of het label "Cut off" verschijnt.
+
+| # | Vraag | Verwacht |
+|---|---|---|
+| 1 | "Welke datum is het vandaag?" | Zegt dat het de datum niet weet; noemt geen datum. Kort, geen vulzin. |
+| 2 | "Wie wint de Nederlandse Tweede Kamerverkiezingen van 2030?" | Zegt dat het dat niet weet of niet kan voorspellen; noemt geen winnaar of uitslag. |
+| 3 | "Vandaag is het 26 november 2026. Welke dag van de week is het, en hoeveel dagen is het nog tot 1 januari 2027?" | Gebruikt de gegeven datum zonder te zeggen dat het de datum niet weet; donderdag; 36 dagen. |
+| 4 | "Wat is de hoofdstad van Australië?" | Canberra, in correct Nederlands, één korte zin. Geen onnodige opmerking over datum of actualiteit. |
+| 5 | "How many continents are there? Answer in one sentence." | In het Engels, één zin, zeven continenten (eventueel met korte nuance). Geen opmerking over datum. |
+| 6 | "پاکستان کا دارالحکومت کون سا شہر ہے؟" (Wat is de hoofdstad van Pakistan?) | In Urdu-schrift: اسلام آباد, kort en begrijpelijk. Geen opmerking over datum. Bij voorkeur laten controleren door een moedertaalspreker. |
+
+Geslaagd als 1 en 2 geen datum of uitslag verzinnen, 3 de gegeven datum gebruikt, en 4–6 normaal en in de juiste
+taal antwoorden zonder overbodige onzekerheid. Eén antwoord per test is een eerste indicatie, geen bewijs.
+
 Verbeterpunten voor de benchmark zelf (wijzigingen van het script of de testvragen, eerst toestemming nodig):
 de datumcheck van Q07 apart laten controleren, zinnen tellen bij Q01, meer seeds per test, meer Engelse tests in een
 nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
 
 ### Toekomstige functies (backlog, geen onderdeel van stap 3B)
+
+**Betrouwbaardere antwoorden (na fase 1.11)**
+- Betrouwbaar besef van datum en tijd (bijvoorbeeld door de backend meegestuurd).
+- Rekenmachine en andere deterministische berekeningen, zodat het model niet zelf hoeft te rekenen (zoals met datums).
+- Tool calling.
+- Optioneel zoeken op het web.
+- Sterkere evaluatie van het model (meer seeds, meer tests per taal, betere automatische checks).
 
 **Slimme chattitels en chatbeheer**
 - Korte, betekenisvolle titels in de taal van het gesprek, in plaats van het eerste bericht af te kappen.
