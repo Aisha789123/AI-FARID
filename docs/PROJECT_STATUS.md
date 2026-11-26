@@ -1,6 +1,8 @@
 # A.I. FARID — Projectstatus
 
-_Laatst bijgewerkt: 26 november 2026. Slimme chattitels en chatbeheer zijn afgerond na offline tests,
+_Laatst bijgewerkt: 27 november 2026. De deterministische rekenmodule is afgerond. Opgemaakt kopiëren,
+weergave-instellingen, interfaceverbeteringen en runtime-datumcontext zijn geïmplementeerd en geverifieerd. De productiebuild is geslaagd.
+Slimme chattitels en chatbeheer zijn afgerond na offline tests,
 handmatige browservalidatie en een geslaagde productiebuild door de projecteigenaar.
 Onafhankelijke benchmarkvalidatie van de datumregel uit fase 1.11 staat nog open.
 Stap 3G is uitgesteld._
@@ -174,7 +176,7 @@ AI-FARID/
   - Koppen, vet, cursief, doorgehaald, lijsten, citaten, tabellen, links en inline code.
   - Codeblokken met taalnaam, kopieerknop en rustige syntax highlighting (subtiele kleuren, apart voor light en dark);
     code in Geist Mono. Zonder taal staat er "text" en is er geen highlighting.
-  - Onder elk antwoord een kopieerknop die de originele Markdown-tekst kopieert.
+  - Onder elk opgeslagen antwoord staat Copy voor opgemaakte tekst. Het keuzemenu biedt ook de originele Markdown.
   - Lange codeblokken en brede tabellen scrollen horizontaal; de pagina wordt op mobiel niet breder.
   - **Rechts-naar-links (Urdu, Arabisch)**: elk tekstblok (alinea, lijst, kop, citaat, tabelcel) en elk eigen bericht
     krijgt `dir="auto"` en kiest zijn richting op basis van de eigen tekst. Een Urdu-alinea tussen Nederlandse
@@ -198,7 +200,7 @@ AI-FARID/
     worden gewone tekst, afbeeldingen worden niet geladen. Links openen in een nieuw tabblad
     (`rel="noopener noreferrer"`).
 - De Next.js-ontwikkelindicator staat uit (`devIndicators: false` in `next.config.ts`).
-- Light mode en dark mode (volgen de systeeminstelling), responsive voor desktop, tablet en mobiel.
+- Settings biedt Light, Dark en System. De indeling past zich aan desktop, tablet en mobiel aan.
 
 ## 5. Lokaal starten
 
@@ -640,6 +642,53 @@ spreektaal, e-mail, technische uitleg, Engels en code. Alleen bij de vraag met m
    Controleer Enter en Escape bij hernoemen, terugkerende focus, annuleren en bevestigen bij verwijderen,
    en de leesrichting van lange Urdu-titels en zoekopdrachten.
 
+### Ontwikkelsessie, fasen A–D (afgerond)
+
+- **A — Opgemaakt kopiëren.** De vorige werkversie toonde drie acties doordat de oude Markdown-knop nog
+  naast de nieuwe knoppen werd gerenderd. Er is nu één primaire Copy met een uitklapmenu voor opgemaakte
+  tekst en de originele Markdown. Codeblokken behouden hun eigen knop. Een terugval op platte tekst meldt
+  `Copied as plain text`.
+- **A — Tabel in Word.** De projecteigenaar zag verticale strepen bij het plakken. De oude knop schreef
+  de Markdown-bron letterlijk. Dat kan de waarneming verklaren, evenals een platte-tekstterugval of
+  tabelsyntax die niet als tabel werd gerenderd. De oorspronkelijke bron en het gebruikte klembordformaat
+  zijn niet vastgesteld. Een vaste GFM-fixture levert semantische tabelrijen en -cellen op. De test controleert
+  HTML en platte tekst op het klembord. Opgemaakte uitvoer gebruikt neutrale tabelranden en geen themakleuren.
+- **B — Weergave.** De projecteigenaar zag dat Light en Dark het logo konden omkeren terwijl de pagina haar
+  systeemkleuren behield. Lightning CSS had `light-dark()` gecompileerd naar paletvariabelen die uitsluitend
+  op de systeemmediaquery reageerden. Eén mediaregel schakelt nu het volledige donkere palet, het logo en
+  `color-scheme` samen. Light en Dark zetten de regel respectievelijk uit en aan. System gebruikt de
+  systeemmediaquery. De instelling blijft opgeslagen en synchroniseert tussen tabbladen. Settings gebruikt
+  een dialoog met drie radio-opties, pictogrammen en toetsenbordbediening.
+- **C — Interface.** Scrollbalken volgen het thema. Chatzoeken heeft een eigen wisknop en geen spellingmarkeringen.
+  De wisknop zet de focus terug op het zoekveld. Escape en zoeken op titel of bericht blijven beschikbaar.
+- **D — Datum en tijd.** Beide chatroutes krijgen dezelfde serverklokcontext met de gevalideerde
+  IANA-tijdzone van de browser. Zonder bruikbare tijdzone gebruikt de backend UTC met een expliciete aanduiding.
+  De prompt telt mee in het contextbudget. Weekdag, gisteren en morgen worden deterministisch berekend.
+  Vrij geformuleerde datumvragen gaan nog via het model, inclusief verschillen tussen willekeurige datums.
+  Windows gebruikt `tzdata` omdat Python daar zonder dit pakket geen IANA-database vindt. Versie 2026.6
+  is in de lokale Python 3.13-omgeving gecontroleerd met `Europe/Amsterdam`. De projecteigenaar kreeg op
+  27 november de juiste datum, 00:22 Amsterdamse tijd en 28 november voor morgen. De klok geeft geen actuele
+  nieuwsgegevens. De rekenmodule blijft onafhankelijk van de chatroutes.
+- **Handmatige validatie door de projecteigenaar.** Light en Dark veranderen de hele app. System en Settings
+  werken, de voorkeur blijft na verversen behouden en synchronisatie tussen tabbladen is eerder getest.
+  Het logo is beter zichtbaar. Dubbele antwoordknoppen zijn weg en afzonderlijke codekopieknoppen blijven
+  zichtbaar. Een geldige Markdown-tabel rendert correct en wordt in Word geplakt als echte tabel met
+  afzonderlijke cellen, randen en vette kolomkoppen. De huidige datum, huidige tijd en datum van morgen
+  waren correct in eerdere tests.
+- **Offline verificatie.** 41 frontendtests, 45 backendtests, ESLint, TypeScript en git diff --check geslaagd.
+  De ontwikkelserver gaf HTTP 200 voor / en /chat met Settings en zonder Blocking Route.
+- **Productiebuild.** De projecteigenaar draaide npm run build in een aparte PowerShell-terminal.
+  Next.js 16.4.5 met Turbopack compileerde in 412 ms en TypeScript slaagde in 1661 ms.
+  Paginagegevens zijn verzameld en alle vijf statische pagina's gegenereerd. /, /_not-found en /chat
+  zijn succesvol vooraf gerenderd. Cache Components en Partial Prefetching waren ingeschakeld.
+  Er waren geen buildfouten en alleen de bekende waarschuwing over het externe package-lock.json.
+- **Commitindeling.** Opgemaakt kopiëren met regressietests, weergave-instellingen met scrollbalken en zoeken,
+  runtime-datum en -tijd met tzdata, en ontwikkelrichtlijnen met projectstatus. Voor toekomstige autonome
+  commits en pushes is expliciete toestemming van de projecteigenaar voor de betreffende scope vereist.
+- **Resterende handmatige controles.** Plakken in Google Docs, Markdown-kopie, platte-tekstterugval en
+  werking van codekopie. Controleer ook focus en toetsenbordbediening, live wisselen van het systeemthema,
+  zoeken en scrollbalken op desktop en mobiel in verschillende browsers.
+
 ### Deterministische rekenmodule (fase E, afgerond)
 
 - `backend/app/calculator.py` biedt optellen, aftrekken, vermenigvuldigen en delen met haakjes,
@@ -653,8 +702,9 @@ spreektaal, e-mail, technische uitleg, Engels en code. Alleen bij de vraag met m
 
 ## 8. Latere plannen
 
-De volgende geplande fase combineert opgemaakt kopiëren (Rich Text Copy), een bewaarde keuze voor licht, donker
-of systeem, scrollbalken die het thema volgen en kleine stijlaanpassingen aan het zoekveld.
+Fasen A–D en de calculatorbasis (fase E, commit 0cf6209) zijn afgerond. Gerichte handmatige controles
+blijven open. Fase F is nog niet gestart. De calculator moet nog aan de chat worden gekoppeld.
+Tool Calling is nog niet geïmplementeerd.
 
 - Chatgeschiedenis op de server (database en accounts), zodat gesprekken op elk apparaat beschikbaar zijn
 - Nog betere AI-modellen (bijvoorbeeld een groter lokaal model of een andere provider via `backend/app/ai.py`)
@@ -731,19 +781,8 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
 ### Toekomstige functies (backlog, geen onderdeel van stap 3B)
 
 **Betrouwbaardere antwoorden (na fase 1.11)**
-- Betrouwbaar besef van datum en tijd (bijvoorbeeld door de backend meegestuurd).
+- Vrij geformuleerde datumvragen en datumverschillen betrouwbaarder afhandelen met de bestaande klokcontext.
 - De deterministische rekenmodule koppelen aan chat en andere berekeningen toevoegen, zoals datumverschillen.
 - Tool calling.
 - Optioneel zoeken op het web.
 - Sterkere evaluatie van het model (meer seeds, meer tests per taal, betere automatische checks).
-
-**Beter kopiëren**
-- Opgemaakt kopiëren voor Microsoft Word en andere rich-text-programma's.
-- Een optie "Copy as Markdown"; de huidige kopieerknop voor codeblokken blijft.
-- Platte tekst als terugval als rich-text niet beschikbaar is.
-- Gegenereerde HTML veilig verwerken.
-
-**Weergave-instellingen**
-- Light, dark en systeem, met een bewaarde keuze.
-- Betere scrollbalken in dark mode.
-- Het huidige minimalistische ontwerp behouden.
