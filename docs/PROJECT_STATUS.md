@@ -640,6 +640,17 @@ spreektaal, e-mail, technische uitleg, Engels en code. Alleen bij de vraag met m
    Controleer Enter en Escape bij hernoemen, terugkerende focus, annuleren en bevestigen bij verwijderen,
    en de leesrichting van lange Urdu-titels en zoekopdrachten.
 
+### Deterministische rekenmodule (fase E, afgerond)
+
+- `backend/app/calculator.py` biedt optellen, aftrekken, vermenigvuldigen en delen met haakjes,
+  negatieve getallen en decimalen. De module evalueert alleen toegestane AST-knooppunten.
+  Invoer, recursiediepte en de grootte van tussenresultaten zijn begrensd. Fouten hebben een vaste foutcode.
+- Berekeningen gebruiken Decimal met 34 significante cijfers en afronding naar het dichtstbijzijnde
+  even cijfer bij gelijke afstand. Wetenschappelijke notatie, machten, gehele deling en komma's worden
+  niet geaccepteerd. Het resultaat is een decimale tekenreeks.
+- Vier zelfstandige offline tests zijn geslaagd. De rekenmodule is nog niet gekoppeld aan het chat-API
+  of aan Ollama. Voor deze backendfase is geen frontendbuild nodig.
+
 ## 8. Latere plannen
 
 De volgende geplande fase combineert opgemaakt kopiëren (Rich Text Copy), een bewaarde keuze voor licht, donker
@@ -721,7 +732,7 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
 
 **Betrouwbaardere antwoorden (na fase 1.11)**
 - Betrouwbaar besef van datum en tijd (bijvoorbeeld door de backend meegestuurd).
-- Rekenmachine en andere deterministische berekeningen, zodat het model niet zelf hoeft te rekenen (zoals met datums).
+- De deterministische rekenmodule koppelen aan chat en andere berekeningen toevoegen, zoals datumverschillen.
 - Tool calling.
 - Optioneel zoeken op het web.
 - Sterkere evaluatie van het model (meer seeds, meer tests per taal, betere automatische checks).
