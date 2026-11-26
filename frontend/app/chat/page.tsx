@@ -309,7 +309,7 @@ export default function Chat() {
 function Avatar() {
   return (
     <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-line">
-      <Image src="/logo-mark.png" alt="" width={349} height={344} className="h-3.5 w-auto dark:invert" />
+      <Image src="/logo-mark.png" alt="" width={349} height={344} className="h-3.5 w-auto invert-(--logo-invert)" />
     </span>
   );
 }
@@ -317,7 +317,7 @@ function Avatar() {
 function Welcome({ onPick }: { onPick: (text: string) => void }) {
   return (
     <div className="mx-auto flex h-full w-full max-w-3xl flex-col items-center justify-center px-6 py-12 text-center">
-      <Image src="/logo-mark.png" alt="" width={349} height={344} className="h-10 w-auto dark:invert" />
+      <Image src="/logo-mark.png" alt="" width={349} height={344} className="h-10 w-auto invert-(--logo-invert)" />
       <h2 className="mt-8 text-2xl font-semibold tracking-tight sm:text-3xl">How can I help you today?</h2>
       <p className="mt-3 text-muted">Ask a question or pick a suggestion to begin.</p>
       <div className="mt-10 grid w-full gap-3 sm:grid-cols-3">

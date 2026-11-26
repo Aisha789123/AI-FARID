@@ -308,6 +308,7 @@ test("search matches title and message terms without modifying the inputs", asyn
   assert.deepEqual(searchChats(entries, "دارالحکومت").map(({ id }) => id), ["b"]);
   assert.deepEqual(searchChats(entries, "typescript").map(({ id }) => id), ["c"]);
   assert.deepEqual(searchChats(entries, "missing"), []);
+  assert.deepEqual(searchChats(entries, ""), before);
   assert.deepEqual(searchChats(entries, " "), before);
   assert.deepEqual(entries, before);
 });

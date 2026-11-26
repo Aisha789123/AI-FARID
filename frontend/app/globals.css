@@ -1,6 +1,10 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
+  --logo-invert: 0;
+  --scrollbar-thumb: #a1a1aa;
+  scrollbar-color: var(--scrollbar-thumb) var(--surface);
   --background: #ffffff;
   --foreground: #0a0a0a;
   --muted: #71717a;
@@ -15,24 +19,6 @@
   --code-title: #1f5fa8;
   --code-type: #0f6e7a;
   --code-comment: #71717a;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #fafafa;
-    --muted: #a1a1aa;
-    --surface: #1c1c1e;
-    --panel: #111111;
-    --line: #27272a;
-
-    --code-keyword: #c4a7e7;
-    --code-string: #9ccfa5;
-    --code-number: #e0b07a;
-    --code-title: #8fb8e8;
-    --code-type: #7fc8c8;
-    --code-comment: #8b8b94;
-  }
 }
 
 @theme inline {

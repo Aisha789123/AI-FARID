@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Brand from "@/components/brand";
+import SettingsDialog from "@/components/settings-dialog";
 import Capabilities from "@/components/home/capabilities";
 import Hero from "@/components/home/hero";
 import Invite from "@/components/home/invite";
@@ -44,6 +45,7 @@ export default function Home() {
               Capabilities
             </Link>
           </nav>
+          <SettingsDialog />
           <p className="text-sm text-muted">© A.I. FARID</p>
         </div>
       </footer>

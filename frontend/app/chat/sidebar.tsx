@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import Brand from "@/components/brand";
+import SettingsDialog from "@/components/settings-dialog";
 import { groupChats, searchChats, setChatPinned, type Chat } from "@/lib/chats";
 import DeleteDialog from "./delete-dialog";
 
@@ -56,6 +57,12 @@ export default function Sidebar({ open, chats, activeId, onClose, onNewChat, onO
     if (open) closeButton.current?.focus();
   }, [open]);
 
+  function clearSearch() {
+    setQuery("");
+    setActionsId(null);
+    searchInput.current?.focus();
+  }
+
   function confirmDelete() {
     if (!deleting) return;
     onDelete(deleting.id);
@@ -102,9 +109,11 @@ export default function Sidebar({ open, chats, activeId, onClose, onNewChat, onO
             </svg>
             New Chat
           </button>
-          <input
+          <div className="relative mt-3">
+            <input
             ref={searchInput}
             type="search"
+            spellCheck={false}
             value={query}
             onChange={(event) => {
               setQuery(event.currentTarget.value);
@@ -114,13 +123,26 @@ export default function Sidebar({ open, chats, activeId, onClose, onNewChat, onO
               if (event.key !== "Escape" || !query || event.nativeEvent.isComposing) return;
               event.stopPropagation();
               event.preventDefault();
-              setQuery("");
+              clearSearch();
             }}
             placeholder="Search chats"
             aria-label="Search chats by title or message"
             dir="auto"
-            className="mt-3 w-full rounded-lg border border-line bg-background px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2"
-          />
+            className="w-full rounded-lg border border-line bg-background px-3 py-2 pr-10 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={clearSearch}
+                aria-label="Clear chat search"
+                className="absolute inset-y-0 right-0.5 my-auto flex size-8 items-center justify-center rounded-md text-muted hover:bg-surface hover:text-foreground focus-visible:outline-2"
+              >
+                <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                  <path d="m4 4 8 8m0-8-8 8" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
+          </div>
         </div>
 
         <nav aria-label="Chats" className="mt-3 min-h-0 flex-1 overflow-y-auto px-3">
@@ -153,9 +175,12 @@ export default function Sidebar({ open, chats, activeId, onClose, onNewChat, onO
           )}
         </nav>
 
-        <p className="shrink-0 border-t border-line px-5 py-4 text-xs leading-5 text-muted">
-          Chats are saved in this browser only. A.I. FARID can make mistakes. Check important information.
-        </p>
+        <div className="shrink-0 border-t border-line px-5 py-4">
+          <SettingsDialog />
+          <p className="mt-2 text-xs leading-5 text-muted">
+            Chats are saved in this browser only. A.I. FARID can make mistakes. Check important information.
+          </p>
+        </div>
       </aside>
 
       <DeleteDialog chat={deleting} onCancel={() => setDeleting(null)} onConfirm={confirmDelete} />

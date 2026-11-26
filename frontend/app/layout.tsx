@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import { appearanceBootstrap, appearanceStyleId, appearanceStyles } from "../lib/appearance";
 import "./globals.css";
 
 const geist = Geist({
@@ -20,6 +21,10 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geist.variable} ${geistMono.variable} h-full antialiased`}>
+      <head>
+        <style id={appearanceStyleId}>{appearanceStyles}</style>
+        <script dangerouslySetInnerHTML={{ __html: appearanceBootstrap }} />
+      </head>
       <body className="flex min-h-full flex-col font-sans">{children}</body>
     </html>
   );

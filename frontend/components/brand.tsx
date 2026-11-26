@@ -9,7 +9,7 @@ export default function Brand() {
         alt=""
         width={349}
         height={344}
-        className="h-6 w-auto dark:invert"
+        className="h-6 w-auto invert-(--logo-invert)"
       />
       <span className="text-sm font-semibold tracking-[0.18em]">A.I. FARID</span>
     </Link>
