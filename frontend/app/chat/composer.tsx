@@ -1,6 +1,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { maxUserLength } from "@/lib/api";
+import { isSendShortcut, useEnterToSend } from "@/lib/chat-preferences";
 
 type Props = {
   onSend: (text: string) => void;
@@ -14,6 +15,7 @@ export default function Composer({ onSend, onStop, busy, editing }: Props) {
   const question = useSearchParams().get("q")?.slice(0, maxUserLength) ?? "";
   const [input, setInput] = useState(question);
   const field = useRef<HTMLTextAreaElement>(null);
+  const enterToSend = useEnterToSend();
   const canSend = input.trim() !== "" && !busy && !editing;
 
   useEffect(() => {
@@ -35,7 +37,7 @@ export default function Composer({ onSend, onStop, busy, editing }: Props) {
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     // isComposing: don't send while an IME (e.g. for Chinese or Japanese) is still composing a word.
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    if (isSendShortcut(event.nativeEvent, enterToSend)) {
       event.preventDefault();
       send();
     }
@@ -80,7 +82,7 @@ export default function Composer({ onSend, onStop, busy, editing }: Props) {
         )}
       </div>
       <p className="mt-2 hidden text-center text-xs text-muted sm:block">
-        Enter to send · Shift + Enter for a new line
+        {enterToSend ? "Enter to send · Shift + Enter for a new line" : "Enter for a new line · Ctrl or Cmd + Enter to send"}
       </p>
     </form>
   );

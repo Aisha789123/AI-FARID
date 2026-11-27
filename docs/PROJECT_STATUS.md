@@ -851,3 +851,13 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
 - Dit blijft tekstherkenning. Onverwachte formuleringen kunnen algemene titels geven.
 - Verificatie: 46 frontendtests, ESLint, TypeScript, whitespacecontrole, productiebuild en HTTP 200
   voor / en /chat. Handmatig open: titels in sidebar, zoeken en RTL-weergave.
+
+### Nachtsessie — chatinstellingen (H)
+
+- Settings heeft een lokale voorkeur voor Enter om te versturen. Standaard blijft Enter versturen
+  en Shift+Enter een nieuwe regel maken. Met de voorkeur uit maakt Enter een nieuwe regel en kan
+  de gebruiker Ctrl/Cmd+Enter of de verzendknop gebruiken. De keuze synchroniseert tussen tabbladen.
+- De dialoog vermeldt waar de browser chatgeschiedenis en voorkeuren bewaart. De bestaande
+  weergaveopties blijven beschikbaar.
+- Verificatie: 48 frontendtests, ESLint, TypeScript, whitespacecontrole, productiebuild en HTTP 200
+  voor / en /chat. Handmatig open: opslag na herladen, dialoogfocus en het verzendgedrag in twee tabbladen.

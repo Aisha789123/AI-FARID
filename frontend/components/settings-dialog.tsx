@@ -2,6 +2,7 @@
 
 import { useId, useRef, useSyncExternalStore } from "react";
 import { appearanceStyleId, applyTheme, changedTheme, readTheme, saveTheme, type ThemePreference } from "../lib/appearance";
+import { setEnterToSend, useEnterToSend } from "../lib/chat-preferences";
 
 let preference: ThemePreference | undefined;
 const listeners = new Set<() => void>();
@@ -47,6 +48,7 @@ const appearanceOptions = [
 
 export default function SettingsDialog() {
   const theme = useSyncExternalStore(subscribe, getPreference, defaultPreference);
+  const enterToSend = useEnterToSend();
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -116,6 +118,16 @@ export default function SettingsDialog() {
             ))}
           </div>
         </fieldset>
+        <label className="mt-5 flex cursor-pointer items-center justify-between gap-3 border-t border-line pt-4 text-sm">
+          <span>Press Enter to send messages</span>
+          <input
+            type="checkbox"
+            checked={enterToSend}
+            onChange={(event) => setEnterToSend(event.currentTarget.checked)}
+            className="size-4 shrink-0 accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2"
+          />
+        </label>
+        <p className="mt-3 text-xs leading-5 text-muted">Chat history and preferences are saved in this browser.</p>
       </dialog>
     </>
   );
