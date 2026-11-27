@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import Brand from "@/components/brand";
 import SettingsDialog from "@/components/settings-dialog";
+import { downloadChat } from "@/lib/chat-export";
 import { groupChats, searchChats, setChatPinned, type Chat } from "@/lib/chats";
 import DeleteDialog from "./delete-dialog";
 
@@ -300,6 +301,19 @@ function ChatItem({ chat, active, actionsOpen, onToggleActions, onOpen, onRename
         }}>
           Rename
         </button>
+        {actionsOpen && (
+          <details>
+            <summary className={actionStyle + " cursor-pointer"}>Export</summary>
+            <div className="ps-3">
+              <button type="button" className={actionStyle} onClick={() => { downloadChat(chat, "md"); closeActions(); }}>
+                Markdown (.md)
+              </button>
+              <button type="button" className={actionStyle} onClick={() => { downloadChat(chat, "txt"); closeActions(); }}>
+                Plain text (.txt)
+              </button>
+            </div>
+          </details>
+        )}
         <button type="button" className={actionStyle} onClick={() => {
           closeActions();
           onDelete(chat);

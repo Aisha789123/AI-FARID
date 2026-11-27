@@ -834,3 +834,11 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
   vorige gesprek intact. Een gewijzigde geschiedenis in een ander tabblad wint van een verouderde edit.
 - Verificatie: 43 frontendtests, ESLint, TypeScript, whitespacecontrole, productiebuild en HTTP 200
   voor / en /chat. Handmatig open: toetsenbordfocus, RTL en meerdere regels, Stop en conflict in twee tabbladen.
+
+### Nachtsessie — gesprek exporteren (F)
+
+- Export in het gespreksmenu downloadt één lokaal gesprek als Markdown of platte tekst. Beide
+  bewaren berichtvolgorde, spreker, oorspronkelijke tekst, Unicode, tabellen en code. Platte tekst
+  toont de Markdown-bron. Gesprekken hebben momenteel geen tijdstempels per bericht.
+- Verificatie: 45 frontendtests, ESLint, TypeScript, whitespacecontrole, productiebuild en HTTP 200
+  voor / en /chat. Handmatig open: het menu en downloads in licht, donker, mobiel en met toetsenbord.
