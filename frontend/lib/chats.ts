@@ -239,6 +239,7 @@ export function addMessage(id: string, message: Message) {
     if (!candidate.needsTitle) Object.assign(updated, candidate);
   }
   save([updated, ...chats.filter((chat) => chat.id !== id)]);
+  return updated.messages;
 }
 
 export function replaceChatTail(id: string, expected: Message[], start: number, replacement: Message[]) {

@@ -96,6 +96,22 @@ test("error line", async () => {
   await assert.rejects(read(), /returned an error/);
 });
 
+test("malformed stream events report a controlled error and cancel the reader", async () => {
+  for (const malformed of [null, [], 42, { text: {} }, { done: "true" }, { context_messages: "1" }]) {
+    let cancelled = false;
+    globalThis.fetch = async () => new Response(new ReadableStream({
+      start(stream) {
+        stream.enqueue(encoder.encode(lines(context, malformed, { done: true })));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    }));
+    await assert.rejects(read(), /connection to the A.I. FARID server was lost/);
+    assert.equal(cancelled, true);
+  }
+});
+
 test("HTTP error with a backend message", async () => {
   globalThis.fetch = async () => Response.json({ detail: "Your message is too long." }, { status: 413 });
   await assert.rejects(read(), /Your message is too long/);
@@ -301,6 +317,19 @@ test("late replies keep cross-tab pins and renames and never recreate a deleted 
   second.deleteChat(id);
   first.addMessage(id, { role: "assistant", text: "Late reply" });
   assert.equal(savedChat(id), undefined);
+});
+
+test("a new reply cannot attach to a different question added in another tab", async () => {
+  storage = fakeStorage([chat("parallel", ask)]);
+  const first = await loadChats();
+  const second = await loadChats();
+  first.addMessage("parallel", user("First tab"));
+  const context = second.addMessage("parallel", user("Second tab"));
+  assert.deepEqual(context, [ask, user("First tab"), user("Second tab")]);
+  first.addMessage("parallel", user("New question"));
+  assert.equal(second.replaceChatTail("parallel", context, context.length,
+    [{ role: "assistant", text: "Stale answer" }]), false);
+  assert.deepEqual(savedChat("parallel").messages, [...context, user("New question")]);
 });
 
 test("storage failure keeps in-memory chats available for later edits", async () => {

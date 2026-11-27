@@ -82,14 +82,14 @@ export default function Chat() {
     if (request.current || editing) return;
 
     const message: Message = { role: "user", text };
-    let chatId = active?.id;
-    if (chatId) {
-      addMessage(chatId, message);
-    } else {
-      chatId = createChat(message);
-      setActiveId(chatId);
+    if (active) {
+      const history = addMessage(active.id, message);
+      if (history) await generate(active.id, history);
+      return;
     }
-    await generate(chatId, [...messages, message]);
+    const chatId = createChat(message);
+    setActiveId(chatId);
+    await generate(chatId, [message]);
   }
 
   function regenerate() {
@@ -142,21 +142,19 @@ export default function Chat() {
         return;
       }
       const answer: Message = { role: "assistant", text: reply.trim(), ...(truncated && { truncated }) };
-      if (replacement) {
-        const tail = replacement.question ? [replacement.question, answer] : [answer];
-        if (!replaceChatTail(chatId, replacement.expected, replacement.start, tail)) {
-          setError("This conversation changed while generating. Try again.");
-          return;
-        }
-      } else {
-        addMessage(chatId, answer);
+      const tail = replacement?.question ? [replacement.question, answer] : [answer];
+      if (!replaceChatTail(chatId, replacement?.expected ?? input, replacement?.start ?? input.length, tail)) {
+        setError("This conversation changed while generating. Try again.");
+        return;
       }
       setTrimmedId(context.messages < history.length || context.shortened ? chatId : null);
     } catch (err) {
       if (request.current !== controller) return;
       if (stopped(controller)) {
         // Stopped by the user: keep what was written so far, unless nothing was.
-        if (!replacement && reply.trim()) addMessage(chatId, { role: "assistant", text: reply.trim(), stopped: true });
+        if (!replacement && reply.trim()) {
+          replaceChatTail(chatId, input, input.length, [{ role: "assistant", text: reply.trim(), stopped: true }]);
+        }
       } else if (!controller.signal.aborted) {
         // A broken reply is never saved; the question stays and can be asked again.
         setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");

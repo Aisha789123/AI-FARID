@@ -1,6 +1,8 @@
 # A.I. FARID — Projectstatus
 
-_Laatst bijgewerkt: 27 november 2026. De deterministische rekenmodule is afgerond. Opgemaakt kopiëren,
+_Laatst bijgewerkt: 27 november 2026. De nachtsessie voegde lokale chatberekeningen, opnieuw genereren,
+berichtbewerking, export, betere titels, een verzendvoorkeur en robuustere streamverwerking toe.
+Opgemaakt kopiëren,
 weergave-instellingen, interfaceverbeteringen en runtime-datumcontext zijn geïmplementeerd en geverifieerd. De productiebuild is geslaagd.
 Slimme chattitels en chatbeheer zijn afgerond na offline tests,
 handmatige browservalidatie en een geslaagde productiebuild door de projecteigenaar.
@@ -702,9 +704,9 @@ spreektaal, e-mail, technische uitleg, Engels en code. Alleen bij de vraag met m
 
 ## 8. Latere plannen
 
-Fasen A–D en de calculatorbasis (fase E, commit 0cf6209) zijn afgerond. Gerichte handmatige controles
-blijven open. Fase F is nog niet gestart. De calculator moet nog aan de chat worden gekoppeld.
-Tool Calling is nog niet geïmplementeerd.
+Het eerdere pakket voor kopiëren, weergave, interface en klokcontext is afgerond. De calculatorbasis
+(commit 0cf6209) is in de nachtsessie gekoppeld aan de chat. Afgebakende kalenderberekeningen werken
+ook rechtstreeks. Gerichte handmatige controles en native modelgestuurde tool calling blijven open.
 
 - Chatgeschiedenis op de server (database en accounts), zodat gesprekken op elk apparaat beschikbaar zijn
 - Nog betere AI-modellen (bijvoorbeeld een groter lokaal model of een andere provider via `backend/app/ai.py`)
@@ -782,12 +784,14 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
 
 **Betrouwbaardere antwoorden (na fase 1.11)**
 - Vrij geformuleerde datumvragen en datumverschillen betrouwbaarder afhandelen met de bestaande klokcontext.
-- De deterministische rekenmodule koppelen aan chat en andere berekeningen toevoegen, zoals datumverschillen.
-- Tool calling.
-- Optioneel zoeken op het web.
+- Native tool calling alleen uitbreiden na verificatie van gestructureerd gedrag met het lokale model.
+- Een webzoekprovider kiezen en de beschreven netwerk- en privacygrenzen toetsen.
+- Browseracceptatie en conflictafhandeling bij exact gelijktijdige wijzigingen verder testen.
 - Sterkere evaluatie van het model (meer seeds, meer tests per taal, betere automatische checks).
 
-### Nachtsessie — gecontroleerde lokale hulpmiddelen (A)
+## 9. Nachtsessie
+
+### Gecontroleerde lokale hulpmiddelen (A)
 
 - Een vaste lijst biedt begrensde decimale berekeningen en de bestaande serverklok. Onbekende namen,
   ongeldige argumenten en te grote resultaten krijgen een foutcode. De bewerkingen zijn synchroon en
@@ -878,3 +882,23 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
 - Toon toegestane bronlinks naast resultaten. Behandel tekst en URL's als onvertrouwde gegevens.
   Een resultaat mag geen systeeminstructie, toolbeleid of argument voor een nieuwe actie worden.
 - Dit is een ontwerp. Er is geen live provider, netwerkuitvoering of zichtbare zoekknop toegevoegd.
+
+### Nachtsessie — betrouwbaarheid en eindverificatie (J)
+
+- Ongeldige JSON en JSON met een onverwachte structuur uit Ollama leveren op beide routes een
+  gecontroleerde fout. Na het starten van een stream verschijnt een foutregel en sluit de client
+  de reader. Een voltooid antwoord mag alleen worden opgeslagen bij dezelfde berichtgeschiedenis
+  waarop de aanvraag is gebaseerd. Een wijziging in een ander tabblad mag het antwoord niet achter
+  de verkeerde vraag plaatsen. Het gelijktijdig schrijven van dezelfde localStorage-sleutel blijft
+  een beperking.
+- Laatste offline controle: 59 backendtests en 50 frontendtests, ESLint, TypeScript en whitespacecontrole
+  geslaagd. Next.js 16.4.5 met Turbopack genereerde vijf statische pagina's, met Cache Components en
+  Partial Prefetching en alleen de bestaande lockfilewaarschuwing. Er was 3,61 GiB vrij vóór de build.
+  De productieserver gaf HTTP 200 voor / en /chat. De browserhost was niet beschikbaar.
+- De lokale metadata van Ollama vermeldt `tools` voor `qwen3:4b-instruct-2507-q4_K_M`. Er is geen
+  inferentietest of benchmark uitgevoerd. Het model en zijn generatie-instellingen zijn ongewijzigd.
+  De eerder gedocumenteerde beperkingen voor natuurlijk Nederlands, taalkeuze bij Engelse vragen,
+  en feitelijke en taalkundige kwaliteit in het Urdu blijven van toepassing.
+- Handmatig open: controleer Regenerate en Edit bij succes, Stop en wisselen; exporteer een gesprek met
+  RTL, een tabel en code naar beide bestandsformaten; verander de verzendvoorkeur en ververs in twee
+  tabbladen. Controleer de bediening met toetsenbord en een smal scherm in Light en Dark.

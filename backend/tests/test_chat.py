@@ -330,6 +330,24 @@ class CancelTest(unittest.IsolatedAsyncioTestCase):
 
 
 class ChatTest(unittest.TestCase):
+    def test_malformed_model_responses_are_controlled_on_both_routes(self):
+        for malformed in (b"null", b"[]", b"42", b'{"message":null}', b'{"message":{"content":17}}',
+                          b'{"done":"true"}', b"{not json"):
+            for path in ("/chat", "/chat/stream"):
+                with self.subTest(malformed=malformed, path=path):
+                    response, _, _ = post(path, handler=lambda request: httpx.Response(200, content=malformed + b"\n"))
+                    self.assertEqual(response.status_code, 502)
+                    self.assertEqual(response.json()["detail"], "The connection to the AI model was lost. Please try again.")
+
+        def interrupted(request):
+            return httpx.Response(200, content=body(chunk("Partial")) + b'{"message":[]}\n')
+
+        response, lines, _ = post("/chat/stream", handler=interrupted)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(lines[1:], [
+            {"text": "Partial"}, {"error": "The connection to the AI model was lost. Please try again."},
+        ])
+
     def test_complete_reply(self):
         response, _, _ = post("/chat", done("stop", text=" Hallo! "))
         self.assertEqual(response.status_code, 200)

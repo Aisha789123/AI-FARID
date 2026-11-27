@@ -172,6 +172,21 @@ def cut_off(data: dict) -> bool:
     return data.get("done_reason") == "length"
 
 
+def parse_model_reply(payload: str | bytes) -> tuple[dict, str]:
+    try:
+        data = json.loads(payload)
+        if not isinstance(data, dict) or ("done" in data and type(data["done"]) is not bool):
+            raise ValueError
+        if "error" in data:
+            raise AIError("The AI model returned an error. Please try again.", 502)
+        message = data.get("message", {})
+        if not isinstance(message, dict) or not isinstance(text := message.get("content", ""), str):
+            raise ValueError
+        return data, text
+    except ValueError:
+        raise AIError("The connection to the AI model was lost. Please try again.", 502) from None
+
+
 async def generate_reply(messages: list[dict[str, str]], prompt: str = SYSTEM_PROMPT) -> tuple[str, bool]:
     """Returns the reply and whether it was cut off at the length limit."""
     try:
@@ -181,10 +196,12 @@ async def generate_reply(messages: list[dict[str, str]], prompt: str = SYSTEM_PR
         raise AIError("The AI model is not available. Please check that Ollama is running.", 503)
     except httpx.TimeoutException:
         raise AIError("The AI model took too long to respond. Please try again.", 504)
+    except httpx.HTTPError:
+        raise AIError("The connection to the AI model was lost. Please try again.", 502)
 
     check_status(response)
-    data = response.json()
-    reply = data.get("message", {}).get("content", "").strip()
+    data, reply = parse_model_reply(response.content)
+    reply = reply.strip()
     if not reply:
         raise AIError("The AI model returned an empty reply. Please try again.", 502)
     return reply, cut_off(data)
@@ -204,10 +221,7 @@ async def stream_reply(messages: list[dict[str, str]], prompt: str = SYSTEM_PROM
                 async for line in response.aiter_lines():
                     if not line:
                         continue
-                    data = json.loads(line)
-                    if "error" in data:
-                        raise AIError("The AI model returned an error. Please try again.", 502)
-                    text = data.get("message", {}).get("content", "")
+                    data, text = parse_model_reply(line)
                     if text:
                         replied = True
                         yield {"text": text}
@@ -221,7 +235,7 @@ async def stream_reply(messages: list[dict[str, str]], prompt: str = SYSTEM_PROM
     # The read timeout applies to each piece, so only a model that stops responding times out.
     except httpx.TimeoutException:
         raise AIError("The AI model took too long to respond. Please try again.", 504)
-    except (httpx.HTTPError, ValueError):
+    except httpx.HTTPError:
         raise AIError("The connection to the AI model was lost. Please try again.", 502)
     # Ollama closed the stream without saying it was done.
     raise AIError("The connection to the AI model was lost. Please try again.", 502)

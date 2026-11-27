@@ -78,44 +78,55 @@ export async function streamMessage(
   let buffer = "";
   const context: Context = { messages: recent.length, shortened: false };
 
-  while (true) {
-    let chunk: ReadableStreamReadResult<Uint8Array>;
-    try {
-      chunk = await reader.read();
-    } catch (error) {
-      if (signal.aborted) throw error;
-      throw new Error(connectionLost);
-    }
-
-    // stream: true keeps a character that is split over two chunks (e.g. "é") intact.
-    buffer += decoder.decode(chunk.value, { stream: !chunk.done });
-    const lines = buffer.split("\n");
-    // The last part may be an unfinished line; it is completed by the next chunk.
-    buffer = lines.pop() ?? "";
-
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      const data = parse(line);
-      if (data.error) throw new Error(data.error);
-      if (data.context_messages) {
-        context.messages = data.context_messages;
-        context.shortened = data.context_shortened === true;
+  try {
+    while (true) {
+      let chunk: ReadableStreamReadResult<Uint8Array>;
+      try {
+        chunk = await reader.read();
+      } catch (error) {
+        if (signal.aborted) throw error;
+        throw new Error(connectionLost);
       }
-      if (data.text) onText(data.text);
-      if (data.done) {
-        reader.cancel().catch(() => {});
-        // Older backends send no truncated field; anything but true counts as complete.
-        return { context, truncated: data.truncated === true };
-      }
-    }
 
-    if (chunk.done) throw new Error(connectionLost);
+      // stream: true keeps characters split across chunks intact.
+      buffer += decoder.decode(chunk.value, { stream: !chunk.done });
+      const lines = buffer.split("\n");
+      // The last part may be an unfinished line; it is completed by the next chunk.
+      buffer = lines.pop() ?? "";
+
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const data = parse(line);
+        if (data.error) throw new Error(data.error);
+        if (data.context_messages !== undefined) {
+          context.messages = data.context_messages;
+          context.shortened = data.context_shortened === true;
+        }
+        if (data.text) onText(data.text);
+        if (data.done) {
+          // Older backends send no truncated field; anything but true counts as complete.
+          return { context, truncated: data.truncated === true };
+        }
+      }
+      if (chunk.done) throw new Error(connectionLost);
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
   }
 }
 
 function parse(line: string): StreamLine {
   try {
-    return JSON.parse(line);
+    const data: StreamLine | null = JSON.parse(line);
+    if (!data || typeof data !== "object" || Array.isArray(data)
+      || ("text" in data && typeof data.text !== "string")
+      || ("error" in data && typeof data.error !== "string")
+      || ("done" in data && typeof data.done !== "boolean")
+      || ("context_messages" in data && (typeof data.context_messages !== "number"
+        || !Number.isInteger(data.context_messages) || data.context_messages < 1))) {
+      throw new Error(connectionLost);
+    }
+    return data;
   } catch {
     throw new Error(connectionLost);
   }
