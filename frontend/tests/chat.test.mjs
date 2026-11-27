@@ -322,6 +322,23 @@ test("regeneration replaces only the answer and preserves newer metadata after r
   assert.equal(savedChat(original.id), undefined);
 });
 
+test("resending an edit replaces the last exchange atomically and rejects stale edits", async () => {
+  const original = { ...chat("edit", ask), title: "Manual", pinned: true, messages: [
+    user("Earlier"), { role: "assistant", text: "Earlier answer" }, ask, { role: "assistant", text: "Old answer" },
+  ] };
+  storage = fakeStorage([original]);
+  const firstTab = await loadChats();
+  const secondTab = await loadChats();
+  const replacement = [user("اردو\nNew line"), { role: "assistant", text: "New answer" }];
+  assert.deepEqual(savedChat(original.id).messages, original.messages);
+  assert.equal(firstTab.replaceChatTail(original.id, original.messages, 2, replacement), true);
+  assert.equal(secondTab.replaceChatTail(original.id, original.messages, 2, replacement), false);
+  const persisted = savedChat(original.id);
+  assert.deepEqual(persisted.messages, [...original.messages.slice(0, 2), ...replacement]);
+  assert.equal(persisted.title, "Manual");
+  assert.equal(persisted.pinned, true);
+});
+
 test("search matches title and message terms without modifying the inputs", async () => {
   const { searchChats } = await loadChats();
   const entries = [

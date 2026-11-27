@@ -6,14 +6,15 @@ type Props = {
   onSend: (text: string) => void;
   onStop: () => void;
   busy: boolean;
+  editing: boolean;
 };
 
-export default function Composer({ onSend, onStop, busy }: Props) {
+export default function Composer({ onSend, onStop, busy, editing }: Props) {
   // Links like /chat?q=... prefill the message without sending it.
   const question = useSearchParams().get("q")?.slice(0, maxUserLength) ?? "";
   const [input, setInput] = useState(question);
   const field = useRef<HTMLTextAreaElement>(null);
-  const canSend = input.trim() !== "" && !busy;
+  const canSend = input.trim() !== "" && !busy && !editing;
 
   useEffect(() => {
     if (!question || !field.current) return;

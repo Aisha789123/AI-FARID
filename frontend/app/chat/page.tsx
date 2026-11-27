@@ -6,6 +6,7 @@ import { streamMessage } from "@/lib/api";
 import { addMessage, createChat, deleteChat, renameChat, replaceChatTail, saveLastId, useChats, type Message } from "@/lib/chats";
 import Composer from "./composer";
 import CopyButton, { copyButtonStyle } from "./copy-button";
+import EditMessage from "./edit-message";
 import Markdown from "./markdown";
 import Sidebar from "./sidebar";
 
@@ -40,6 +41,11 @@ export default function Chat() {
   // The reply while it streams in; null until the first piece arrives.
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [edit, setEdit] = useState<{ chatId: string; index: number; expected: Message[] } | null>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const editing = edit !== null && edit.chatId === active?.id;
+  const editableIndex = last?.role === "user" ? messages.length - 1
+    : last?.role === "assistant" && messages.at(-2)?.role === "user" ? messages.length - 2 : -1;
   // The chat whose last reply was written without all earlier messages, because they didn't fit.
   const [trimmedId, setTrimmedId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -73,7 +79,7 @@ export default function Chat() {
 
   async function send(text: string) {
     // A ref instead of `busy` state, so two quick clicks can't both get through before a re-render.
-    if (request.current) return;
+    if (request.current || editing) return;
 
     const message: Message = { role: "user", text };
     let chatId = active?.id;
@@ -87,12 +93,26 @@ export default function Chat() {
   }
 
   function regenerate() {
-    if (!active || last?.role !== "assistant" || messages.at(-2)?.role !== "user") return;
+    if (editing || !active || last?.role !== "assistant" || messages.at(-2)?.role !== "user") return;
     void generate(active.id, messages.slice(0, -1), { start: messages.length - 1, expected: messages });
   }
 
+  function closeEdit() {
+    setEdit(null);
+    editButton.current?.focus();
+  }
+
+  function resendEdit(text: string) {
+    if (!edit || !editing || request.current) return;
+    const question: Message = { role: "user", text };
+    closeEdit();
+    void generate(edit.chatId, [...edit.expected.slice(0, edit.index), question], {
+      start: edit.index, expected: edit.expected, question,
+    });
+  }
+
   async function generate(
-    chatId: string, input: Message[], replacement?: { start: number; expected: Message[] },
+    chatId: string, input: Message[], replacement?: { start: number; expected: Message[]; question?: Message },
   ) {
     if (request.current) return;
     const controller = new AbortController();
@@ -123,7 +143,8 @@ export default function Chat() {
       }
       const answer: Message = { role: "assistant", text: reply.trim(), ...(truncated && { truncated }) };
       if (replacement) {
-        if (!replaceChatTail(chatId, replacement.expected, replacement.start, [answer])) {
+        const tail = replacement.question ? [replacement.question, answer] : [answer];
+        if (!replaceChatTail(chatId, replacement.expected, replacement.start, tail)) {
           setError("This conversation changed while generating. Try again.");
           return;
         }
@@ -167,6 +188,7 @@ export default function Chat() {
     setBusy(false);
     setDraft(null);
     setError(null);
+    setEdit(null);
   }
 
   function closeMenu() {
@@ -253,14 +275,28 @@ export default function Chat() {
               {messages.map((message, index) =>
                 message.role === "user" ? (
                   <li key={index} className="flex max-w-[85%] flex-col items-end self-end">
-                    <p
+                    {editing && edit.index === index ? (
+                      <EditMessage text={edit.expected[index].text} onSave={resendEdit} onCancel={closeEdit} />
+                    ) : <p
                       dir="auto"
                       className="max-w-full whitespace-pre-wrap break-words rounded-2xl bg-surface px-4 py-2.5 leading-7"
                     >
                       {message.text}
-                    </p>
-                    <div className="mt-1 -mr-2">
+                    </p>}
+                    <div className="mt-1 -mr-2 flex">
                       <CopyButton text={message.text} label="Copy message" />
+                      {active && index === editableIndex && (
+                        <button
+                          ref={editButton}
+                          type="button"
+                          disabled={busy}
+                          aria-disabled={editing}
+                          onClick={() => { if (!editing) setEdit({ chatId: active.id, index, expected: messages }); }}
+                          className={copyButtonStyle + " disabled:opacity-40 aria-disabled:opacity-40"}
+                        >
+                          Edit
+                        </button>
+                      )}
                     </div>
                   </li>
                 ) : (
@@ -269,7 +305,7 @@ export default function Chat() {
                     <div className="min-w-0 flex-1 pt-0.5">
                       <Markdown text={message.text} copy>
                         {index === messages.length - 1 && messages[index - 1]?.role === "user" && (
-                          <button type="button" disabled={busy} onClick={regenerate} className={copyButtonStyle + " disabled:opacity-40"}>
+                          <button type="button" disabled={busy || editing} onClick={regenerate} className={copyButtonStyle + " disabled:opacity-40"}>
                             Regenerate
                           </button>
                         )}
@@ -326,7 +362,7 @@ export default function Chat() {
           </p>
         )}
         <Suspense>
-          <Composer onSend={send} onStop={stop} busy={busy} />
+          <Composer onSend={send} onStop={stop} busy={busy} editing={editing} />
         </Suspense>
       </main>
     </div>

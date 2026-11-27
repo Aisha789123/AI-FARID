@@ -826,3 +826,11 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
   Productieserver gaf HTTP 200 voor / en /chat. De browserhost was niet beschikbaar.
 - Handmatig: controleer één Regenerate naast Copy in licht, donker en smal scherm. Test slagen, Stop,
   netwerkfout, wisselen en verwijderen, en controleer het gesprek na verversen.
+
+### Nachtsessie — bericht bewerken en opnieuw sturen (E)
+
+- Bewerk het laatst verzonden bericht met Edit, Cancel en Save and resend. De vervangende vraag
+  en het nieuwe antwoord worden samen opgeslagen na succes. Stop, fouten en wisselen laten het
+  vorige gesprek intact. Een gewijzigde geschiedenis in een ander tabblad wint van een verouderde edit.
+- Verificatie: 43 frontendtests, ESLint, TypeScript, whitespacecontrole, productiebuild en HTTP 200
+  voor / en /chat. Handmatig open: toetsenbordfocus, RTL en meerdere regels, Stop en conflict in twee tabbladen.
