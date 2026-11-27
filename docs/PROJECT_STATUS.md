@@ -786,3 +786,12 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
 - Tool calling.
 - Optioneel zoeken op het web.
 - Sterkere evaluatie van het model (meer seeds, meer tests per taal, betere automatische checks).
+
+### Nachtsessie — gecontroleerde lokale hulpmiddelen (A)
+
+- Een vaste lijst biedt begrensde decimale berekeningen en de bestaande serverklok. Onbekende namen,
+  ongeldige argumenten en te grote resultaten krijgen een foutcode. De bewerkingen zijn synchroon en
+  begrensd. Er is geen uitvoerlus of route die modelinstructies als hulpmiddelaanroepen uitvoert.
+- Ollama meldt voor het geïnstalleerde model de mogelijkheid `tools`. Het daadwerkelijk aanroepen
+  door het model is niet getest. De volgende fase gebruikt directe, deterministische herkenning.
+- Offline verificatie: 48 backendtests. Deze fase wijzigt alleen de backend en documentatie.
