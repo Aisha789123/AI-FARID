@@ -239,6 +239,19 @@ test("a provisional title improves on the first meaningful user message after re
   assert.equal(savedChat(id).title, "Python-lijsten sorteren");
 });
 
+test("titles extract subjects from common request templates without losing technical names", async () => {
+  const { makeTitle } = await loadChats();
+  assert.equal(makeTitle("Hoe maak ik een REST API met Laravel?"), "REST API met Laravel");
+  assert.equal(makeTitle("Schrijf een korte uitleg over Docker Compose."), "Docker Compose");
+  assert.equal(makeTitle("Can you compare Python and JavaScript?"), "Python vs JavaScript");
+  assert.equal(makeTitle("What are JavaScript arrays?"), "JavaScript arrays");
+  assert.equal(makeTitle("Compare C++ and C#?"), "C++ vs C#");
+  assert.equal(makeTitle("Can you explain?"), "New chat");
+  assert.equal(makeTitle("Maak een uitgebreide"), "Nieuw gesprek");
+  assert.equal(makeTitle("Schrijf een korte uitleg"), "Nieuw gesprek");
+  assert.equal(makeTitle("東京の公共交通"), "東京の公共交通");
+});
+
 test("a manual rename protects a provisional title, even if the user keeps the displayed text", async () => {
   storage = fakeStorage([]);
   const { createChat, renameChat } = await loadChats();

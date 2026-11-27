@@ -842,3 +842,12 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
   toont de Markdown-bron. Gesprekken hebben momenteel geen tijdstempels per bericht.
 - Verificatie: 45 frontendtests, ESLint, TypeScript, whitespacecontrole, productiebuild en HTTP 200
   voor / en /chat. Handmatig open: het menu en downloads in licht, donker, mobiel en met toetsenbord.
+
+### Nachtsessie — automatische gesprekstitels (G)
+
+- Veelvoorkomende Nederlandse en Engelse vraagformuleringen leveren waar mogelijk een onderwerptitel
+  op. Vergelijkingen behouden beide termen, ook namen als C# en C++. Korte openingen zonder onderwerp
+  blijven voorlopig. Opgeslagen en handmatig hernoemde titels blijven behouden.
+- Dit blijft tekstherkenning. Onverwachte formuleringen kunnen algemene titels geven.
+- Verificatie: 46 frontendtests, ESLint, TypeScript, whitespacecontrole, productiebuild en HTTP 200
+  voor / en /chat. Handmatig open: titels in sidebar, zoeken en RTL-weergave.

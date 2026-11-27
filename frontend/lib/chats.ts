@@ -163,6 +163,8 @@ const vagueTopics = [
 ];
 const codeLine = /^(?:(?:async\s+)?(?:def|class|function|const|let|var|import|return|export|package|SELECT|INSERT|UPDATE)\s|from\s+\S+\s+import\s|[{}[\];]|\/\/|#include|<\w|[\p{ID_Continue}.]+\s*(?:\([^)]*\)\s*;?$|=(?!=)))/u;
 const fence = /^(?:\x60{3}|~{3})/u;
+const subjectLead = /^(?:how (?:do|can) (?:i|we) (?:make|build|create) (?:a |an |the )?|hoe maak ik (?:een |de |het )?|(?:write|give) (?:me )?(?:a |an )?(?:short |brief |detailed )?(?:explanation|overview|guide) (?:of|on|about) |(?:schrijf|maak|geef) (?:een )?(?:korte |beknopte |uitgebreide )?(?:uitleg|handleiding|overzicht) (?:over|van) |what (?:is|are) (?:a |an |the )?)/iu;
+const bareRequest = /^(?:explain|compare|how (?:do|can) (?:i|we)(?: (?:make|build|create)(?: (?:a|an|the))?)?|hoe maak ik(?: (?:een|de|het))?|(?:schrijf|maak|geef) (?:een )?(?:korte|beknopte|uitgebreide)(?: (?:uitleg|handleiding|overzicht))?)$/iu;
 
 function limitText(text: string, length: number): string {
   let result = "";
@@ -176,7 +178,7 @@ function limitText(text: string, length: number): string {
 
 function titleCandidate(text: string): { title: string; needsTitle: boolean } {
   const urdu = /\p{Script=Arabic}/u.test(text);
-  const dutch = /\b(?:hallo|hoi|goedemorgen|goedemiddag|goedenavond|je|jij|met|graag|vraag|dit|dank)\b/iu.test(text);
+  const dutch = /\b(?:hallo|hoi|goedemorgen|goedemiddag|goedenavond|je|jij|met|graag|vraag|dit|dank|schrijf|maak)\b/iu.test(text);
   let inCode = false;
   let hasCode = false;
   for (const line of text.normalize("NFC").split(/\r?\n/u)) {
@@ -191,12 +193,15 @@ function titleCandidate(text: string): { title: string; needsTitle: boolean } {
       continue;
     }
     const sentence = clean.split(/[.!?؟۔]\s+/u)
-      .map((part) => part
-        .replace(/^(?:[-*]\s+|#{1,6}\s+)/u, "")
-        .replace(greeting, "")
-        .replace(requestLead, "")
-        .replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, ""))
-      .find((part) => /\p{L}/u.test(part) && !vagueTopics.some((vague) => vague.test(part)));
+      .map((part) => {
+        const request = part.replace(/^(?:[-*]\s+|#{1,6}\s+)/u, "").replace(greeting, "")
+          .replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, (punctuation, index) => index > 0 && punctuation.startsWith("#") ? "#" : "");
+        if (bareRequest.test(request)) return "";
+        const subject = request.replace(subjectLead, "");
+        return (subject === request ? request.replace(requestLead, "").replace(subjectLead, "") : subject)
+          .replace(/^(?:compare|vergelijk) (.+?) (?:and|en|with|met) (.+)$/iu, "$1 vs $2");
+      })
+      .find((part) => /\p{L}/u.test(part) && !bareRequest.test(part) && !vagueTopics.some((vague) => vague.test(part)));
     if (!sentence) continue;
 
     const label = sentence.replace(/\s+(?:کون سا ہے|کون سی ہے|کیا ہے)$/u, "").split(" ").slice(0, 6).join(" ");
