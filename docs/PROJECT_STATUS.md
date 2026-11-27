@@ -814,3 +814,15 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
   opeenvolgende datums één. Relatieve vragen gebruiken de kalenderdatum in de browsertijdzone met
   gelabelde UTC-terugval. Vrij geformuleerde vragen blijven bij de bestaande modelroute.
 - Offline verificatie: 58 backendtests, inclusief schrikkeldag, middernacht, zomertijd en beide chatroutes.
+
+### Nachtsessie — antwoord opnieuw genereren (D)
+
+- Het laatste assistentantwoord heeft één Regenerate-knop naast Copy. De aanvraag bevat de voorafgaande
+  vraag en geschiedenis zonder het oude antwoord. Alleen een geslaagd antwoord vervangt het origineel.
+  Stop, fouten, wisselen en verwijderen bewaren het origineel zolang het gesprek bestaat.
+- Een wijziging van de berichtgeschiedenis in een ander tabblad voorkomt vervanging. Een gelijktijdige
+  hernoeming of pin blijft behouden. Deterministische aanvragen kunnen hetzelfde antwoord opleveren.
+- Verificatie: 42 frontendtests, ESLint, TypeScript, whitespacecontrole en productiebuild geslaagd.
+  Productieserver gaf HTTP 200 voor / en /chat. De browserhost was niet beschikbaar.
+- Handmatig: controleer één Regenerate naast Copy in licht, donker en smal scherm. Test slagen, Stop,
+  netwerkfout, wisselen en verwijderen, en controleer het gesprek na verversen.

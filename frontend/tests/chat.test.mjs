@@ -303,6 +303,25 @@ test("storage failure keeps in-memory chats available for later edits", async ()
   assert.equal(savedChat(id).messages.length, 2);
 });
 
+test("regeneration replaces only the answer and preserves newer metadata after reload", async () => {
+  const original = { ...chat("regen", ask), messages: [ask, { role: "assistant", text: "Previous", stopped: true }] };
+  storage = fakeStorage([original]);
+  const firstTab = await loadChats();
+  const secondTab = await loadChats();
+  secondTab.renameChat(original.id, "New title");
+  secondTab.setChatPinned(original.id, true);
+  const answer = { role: "assistant", text: "Replacement" };
+  assert.equal(firstTab.replaceChatTail(original.id, original.messages, 1, [answer]), true);
+  const reloaded = await loadChats();
+  assert.equal(reloaded.replaceChatTail(original.id, original.messages, 1, [answer]), false);
+  assert.deepEqual(savedChat(original.id).messages, [ask, answer]);
+  assert.equal(savedChat(original.id).title, "New title");
+  assert.equal(savedChat(original.id).pinned, true);
+  secondTab.deleteChat(original.id);
+  assert.equal(firstTab.replaceChatTail(original.id, [ask, answer], 1, [answer]), false);
+  assert.equal(savedChat(original.id), undefined);
+});
+
 test("search matches title and message terms without modifying the inputs", async () => {
   const { searchChats } = await loadChats();
   const entries = [

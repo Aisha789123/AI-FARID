@@ -3,9 +3,9 @@
 import Image from "next/image";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { streamMessage } from "@/lib/api";
-import { addMessage, createChat, deleteChat, renameChat, saveLastId, useChats, type Message } from "@/lib/chats";
+import { addMessage, createChat, deleteChat, renameChat, replaceChatTail, saveLastId, useChats, type Message } from "@/lib/chats";
 import Composer from "./composer";
-import CopyButton from "./copy-button";
+import CopyButton, { copyButtonStyle } from "./copy-button";
 import Markdown from "./markdown";
 import Sidebar from "./sidebar";
 
@@ -75,12 +75,7 @@ export default function Chat() {
     // A ref instead of `busy` state, so two quick clicks can't both get through before a re-render.
     if (request.current) return;
 
-    const controller = new AbortController();
-    request.current = controller;
     const message: Message = { role: "user", text };
-    // Errors live in separate state, so they are never saved or sent to the model.
-    const history = [...messages, message].map(({ role, text }) => ({ role, content: text }));
-
     let chatId = active?.id;
     if (chatId) {
       addMessage(chatId, message);
@@ -88,6 +83,21 @@ export default function Chat() {
       chatId = createChat(message);
       setActiveId(chatId);
     }
+    await generate(chatId, [...messages, message]);
+  }
+
+  function regenerate() {
+    if (!active || last?.role !== "assistant" || messages.at(-2)?.role !== "user") return;
+    void generate(active.id, messages.slice(0, -1), { start: messages.length - 1, expected: messages });
+  }
+
+  async function generate(
+    chatId: string, input: Message[], replacement?: { start: number; expected: Message[] },
+  ) {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const history = input.map(({ role, text }) => ({ role, content: text }));
     setError(null);
     setBusy(true);
     atBottom.current = true;
@@ -106,14 +116,26 @@ export default function Chat() {
         timer ??= window.setTimeout(show, 100);
       });
       // The reply belongs to the chat it was asked in, and is dropped if that request was cancelled.
-      if (controller.signal.aborted && !stopped(controller)) return;
+      if (controller.signal.aborted) throw controller.signal.reason;
+      if (!reply.trim()) {
+        setError("The AI model returned an empty reply. Please try again.");
+        return;
+      }
+      const answer: Message = { role: "assistant", text: reply.trim(), ...(truncated && { truncated }) };
+      if (replacement) {
+        if (!replaceChatTail(chatId, replacement.expected, replacement.start, [answer])) {
+          setError("This conversation changed while generating. Try again.");
+          return;
+        }
+      } else {
+        addMessage(chatId, answer);
+      }
       setTrimmedId(context.messages < history.length || context.shortened ? chatId : null);
-      if (reply.trim()) addMessage(chatId, { role: "assistant", text: reply.trim(), ...(truncated && { truncated }) });
-      else setError("The AI model returned an empty reply. Please try again.");
     } catch (err) {
+      if (request.current !== controller) return;
       if (stopped(controller)) {
         // Stopped by the user: keep what was written so far, unless nothing was.
-        if (reply.trim()) addMessage(chatId, { role: "assistant", text: reply.trim(), stopped: true });
+        if (!replacement && reply.trim()) addMessage(chatId, { role: "assistant", text: reply.trim(), stopped: true });
       } else if (!controller.signal.aborted) {
         // A broken reply is never saved; the question stays and can be asked again.
         setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -246,6 +268,11 @@ export default function Chat() {
                     <Avatar />
                     <div className="min-w-0 flex-1 pt-0.5">
                       <Markdown text={message.text} copy>
+                        {index === messages.length - 1 && messages[index - 1]?.role === "user" && (
+                          <button type="button" disabled={busy} onClick={regenerate} className={copyButtonStyle + " disabled:opacity-40"}>
+                            Regenerate
+                          </button>
+                        )}
                         {/* A reply has one label; the user's Stop wins if both are set. */}
                         {message.stopped ? (
                           <span className="rounded-full border border-line px-2 py-0.5 text-xs text-muted">Stopped</span>

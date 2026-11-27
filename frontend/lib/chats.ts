@@ -236,6 +236,20 @@ export function addMessage(id: string, message: Message) {
   save([updated, ...chats.filter((chat) => chat.id !== id)]);
 }
 
+export function replaceChatTail(id: string, expected: Message[], start: number, replacement: Message[]) {
+  const chats = current();
+  const chat = chats.find((chat) => chat.id === id);
+  if (!chat || chat.messages.length !== expected.length || !chat.messages.every((message, index) => {
+    const previous = expected[index];
+    return message.role === previous.role && message.text === previous.text
+      && message.stopped === previous.stopped && message.truncated === previous.truncated;
+  })) return false;
+
+  const updated = { ...chat, messages: [...chat.messages.slice(0, start), ...replacement], updatedAt: Date.now() };
+  save([updated, ...chats.filter((chat) => chat.id !== id)]);
+  return true;
+}
+
 export function renameChat(id: string, title: string) {
   const clean = limitText(title.replace(/\s+/g, " ").trim(), maxRename);
   if (!clean) return;
