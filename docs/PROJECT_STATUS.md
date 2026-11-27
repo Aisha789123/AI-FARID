@@ -795,3 +795,12 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
 - Ollama meldt voor het geïnstalleerde model de mogelijkheid `tools`. Het daadwerkelijk aanroepen
   door het model is niet getest. De volgende fase gebruikt directe, deterministische herkenning.
 - Offline verificatie: 48 backendtests. Deze fase wijzigt alleen de backend en documentatie.
+
+### Nachtsessie — calculator in chat (B)
+
+- Beide chatroutes beantwoorden herkenbare, zelfstandige sommen met één lokale berekening. Er is
+  geen extra Ollama-aanvraag of zichtbaar activiteitssignaal. Streaming behoudt het NDJSON-formaat.
+- Ondersteund zijn decimale sommen, eenvoudige Nederlandse en Engelse woordoperatoren en percentages
+  in de vorm `15% of 240` of `15% van 240`. Gebruik een punt als decimaalteken. Datumachtige notatie,
+  code, uitlegvragen en andere niet-herkende formuleringen volgen de normale chatroute.
+- Offline verificatie: 53 backendtests, inclusief beide routes en het sluiten van een lokale stream.

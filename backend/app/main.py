@@ -11,6 +11,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints, field_validator, model_validator
 
 from app.ai import AIError, SYSTEM_PROMPT, fit_context, generate_reply, stream_reply
+from app.calculator_chat import calculator_reply
 from app.clock import clock_context
 
 # Only the most recent messages are sent to the model; older ones are dropped.
@@ -79,6 +80,9 @@ def prepare_chat(request: ChatRequest) -> tuple[list[dict[str, str]], bool, str]
 
 @app.post("/chat", tags=["chat"])
 async def chat(request: ChatRequest) -> ChatResponse:
+    local_reply = calculator_reply(request.messages[-1].content)
+    if local_reply is not None:
+        return ChatResponse(reply=local_reply)
     try:
         messages, _, prompt = prepare_chat(request)
         reply, truncated = await generate_reply(messages, prompt)
@@ -89,6 +93,12 @@ async def chat(request: ChatRequest) -> ChatResponse:
 
 def ndjson_line(data: dict) -> str:
     return json.dumps(data, ensure_ascii=False) + "\n"
+
+
+async def local_reply_stream(reply: str, message_count: int) -> AsyncGenerator[str, None]:
+    yield ndjson_line({"context_messages": message_count, "context_shortened": False})
+    yield ndjson_line({"text": reply})
+    yield ndjson_line({"done": True, "truncated": False})
 
 
 async def ndjson(context: dict, first: dict, pieces: AsyncGenerator[dict, None]) -> AsyncGenerator[str, None]:
@@ -114,6 +124,9 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
     Then {"text": ...} lines, and finally {"done": true, "truncated": bool} or {"error": ...}.
     truncated is true only when the reply stopped at the length limit (num_predict) and is incomplete.
     """
+    local_reply = calculator_reply(request.messages[-1].content)
+    if local_reply is not None:
+        return StreamingResponse(local_reply_stream(local_reply, len(request.messages)), media_type="application/x-ndjson")
     # Wait for the first piece, so a missing model, an unreachable Ollama or an empty reply
     # still gives a normal HTTP error. The first piece is always text.
     try:
