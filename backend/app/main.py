@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator, model
 from app.ai import AIError, SYSTEM_PROMPT, fit_context, generate_reply, stream_reply
 from app.calculator_chat import calculator_reply
 from app.clock import clock_context
+from app.date_chat import date_reply
 
 # Only the most recent messages are sent to the model; older ones are dropped.
 MAX_MESSAGES = 20
@@ -78,9 +79,14 @@ def prepare_chat(request: ChatRequest) -> tuple[list[dict[str, str]], bool, str]
     return messages, shortened, prompt
 
 
+def deterministic_reply(request: ChatRequest) -> str | None:
+    message = request.messages[-1].content
+    return date_reply(message, request.timezone) or calculator_reply(message)
+
+
 @app.post("/chat", tags=["chat"])
 async def chat(request: ChatRequest) -> ChatResponse:
-    local_reply = calculator_reply(request.messages[-1].content)
+    local_reply = deterministic_reply(request)
     if local_reply is not None:
         return ChatResponse(reply=local_reply)
     try:
@@ -124,7 +130,7 @@ async def chat_stream(request: ChatRequest) -> StreamingResponse:
     Then {"text": ...} lines, and finally {"done": true, "truncated": bool} or {"error": ...}.
     truncated is true only when the reply stopped at the length limit (num_predict) and is incomplete.
     """
-    local_reply = calculator_reply(request.messages[-1].content)
+    local_reply = deterministic_reply(request)
     if local_reply is not None:
         return StreamingResponse(local_reply_stream(local_reply, len(request.messages)), media_type="application/x-ndjson")
     # Wait for the first piece, so a missing model, an unreachable Ollama or an empty reply

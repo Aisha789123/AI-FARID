@@ -804,3 +804,13 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
   in de vorm `15% of 240` of `15% van 240`. Gebruik een punt als decimaalteken. Datumachtige notatie,
   code, uitlegvragen en andere niet-herkende formuleringen volgen de normale chatroute.
 - Offline verificatie: 53 backendtests, inclusief beide routes en het sluiten van een lokale stream.
+
+### Nachtsessie — kalenderberekeningen (C)
+
+- Beide chatroutes beantwoorden expliciete Nederlandse en Engelse weekdagvragen, datumverschillen,
+  dagverschuivingen, morgen en gisteren rechtstreeks. Datums mogen ISO (JJJJ-MM-DD) zijn of dag,
+  volledige maandnaam en viercijferig jaar. Schuine strepen worden niet als datum geïnterpreteerd.
+- Verschillen zijn het absolute aantal verstreken kalenderdagen. Gelijke datums geven nul en
+  opeenvolgende datums één. Relatieve vragen gebruiken de kalenderdatum in de browsertijdzone met
+  gelabelde UTC-terugval. Vrij geformuleerde vragen blijven bij de bestaande modelroute.
+- Offline verificatie: 58 backendtests, inclusief schrikkeldag, middernacht, zomertijd en beide chatroutes.
