@@ -861,3 +861,20 @@ nieuwe testversie, en een opwarmvraag vóór de getimede vragen.
   weergaveopties blijven beschikbaar.
 - Verificatie: 48 frontendtests, ESLint, TypeScript, whitespacecontrole, productiebuild en HTTP 200
   voor / en /chat. Handmatig open: opslag na herladen, dialoogfocus en het verzendgedrag in twee tabbladen.
+
+### Nachtsessie — ontwerp voor webzoeken (I)
+
+- Kies eerst een provider met een geschikte API, duidelijke bronvermelding, voorspelbare kosten en
+  een bekende bewaartermijn voor zoekopdrachten. Voeg bij die keuze een kleine providerinterface toe
+  met zoekterm en limiet als invoer en titel, URL, korte omschrijving en optionele datum als uitvoer.
+  Test eerst met vaste handmatige fixtures. De huidige lokale hulpmiddelen doen geen netwerkverzoeken.
+- Een aparte serverroute of hulpmiddel kan later één expliciet gekozen zoekopdracht uitvoeren.
+  Stuur uitsluitend de noodzakelijke zoekterm naar de provider. Maak voor de gebruiker duidelijk welke
+  dienst de term ontvangt en laat een privégesprek buiten de aanvraag.
+- Beperk aanvragen tot een geconfigureerde HTTPS-provider, begrens duur, omvang, resultaten en frequentie.
+  Volg geen redirects naar andere hosts. Haal resultatenpagina's standaard niet op. Mocht dat later nodig
+  blijken, controleer elk doel en elk redirect-adres vóór verbinding en blokkeer onveilige schema's,
+  localhost, privé- en link-local-adressen. Borg de controle ook bij DNS-wijzigingen.
+- Toon toegestane bronlinks naast resultaten. Behandel tekst en URL's als onvertrouwde gegevens.
+  Een resultaat mag geen systeeminstructie, toolbeleid of argument voor een nieuwe actie worden.
+- Dit is een ontwerp. Er is geen live provider, netwerkuitvoering of zichtbare zoekknop toegevoegd.
