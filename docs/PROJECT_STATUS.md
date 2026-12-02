@@ -354,7 +354,7 @@ node --test tests/chat.test.mjs                # Node 22.18 of nieuwer (TypeScri
   (`quality_test_cases.json`), vaste limieten (`num_predict` maximaal 400, of 600 voor lange antwoorden, timeout
   maximaal 90 s, RAM-bewaking) en een live run alleen met `--live --confirm-live`. Alle 28 offline tests
   (`test_quality_benchmark_safe.py`) zijn op 17 november 2026 geslaagd. De bestanden staan buiten de repository, in
-  `C:\Users\aisha\Documents\AI-FARID-benchmark` (`../AI-FARID-benchmark`).
+  `../AI-FARID-benchmark`, naast de repository.
 - Stap 3B, generatie-instellingen en afgebroken antwoorden (technisch geverifieerd; goedkeuring voor commit en push
   gegeven op 26 november 2026). Samengevat: alle 78 automatische tests geslaagd (36 backend, 14 frontend,
   28 benchmark), alle 12 handmatige acceptatietests uitgevoerd (9 geslaagd, 3 gedeeltelijk geslaagd) en de
@@ -405,7 +405,7 @@ node --test tests/chat.test.mjs                # Node 22.18 of nieuwer (TypeScri
     map `frontend`, met 4,88 GB vrij RAM; VS Code, `next dev`, de backend en Ollama draaiden niet. Next.js 16.4.5
     (Turbopack): compileren 3,7 s, TypeScript 4,2 s, page data 1436 ms, statische pagina's 5/5 in 1412 ms,
     optimalisatie 22 ms. Routes `/`, `/_not-found` en `/chat`; geen buildfouten. Eén waarschuwing, niet
-    blokkerend: Next.js negeert `package-lock.json` in `C:\Users\aisha` omdat dat bestand buiten de repository
+    blokkerend: Next.js negeert `package-lock.json` in `../..` (twee mappen boven de repository) omdat dat bestand buiten de repository
     staat. Dat bestand en de Next.js-configuratie zijn bewust niet aangepast.
   - **Git:** goedkeuring voor de commit en push van stap 3B gegeven op 26 november 2026
     (`feat: add explicit generation limits and cut-off replies`).
